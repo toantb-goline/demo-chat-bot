@@ -24,7 +24,7 @@ if hasattr(sys.stdout, "reconfigure"):
 
 from attachments import SUPPORTED_EXTS, AttachmentError, LocalFile, process_upload  # noqa: E402
 from config import ERROR_LABELS_VI, RESULTS_DIR, SAMPLES_DIR, get_settings  # noqa: E402
-from correction import request_correction_raw, validate  # noqa: E402
+from correction import JSONFormatError, request_correction_raw, validate  # noqa: E402
 from llm_client import LLMError  # noqa: E402
 
 THRESHOLDS = {"json_valid": 0.95, "original_match": 0.95, "detection": 0.80, "max_false_positives": 1}
@@ -37,11 +37,14 @@ def detected(expected: str, reported: list[str]) -> bool:
 
 def run_one(text: str, attachments: list, task: str, role: str, model: str | None) -> dict:
     start = time.perf_counter()
-    record: dict = {"role": role, "json_valid": False, "calls": 0}
+    record: dict = {"role": role, "json_valid": False, "api_error": False, "calls": 0}
     try:
         raw, calls = request_correction_raw(text, attachments, task, role, "auto", False, model)
-    except LLMError as exc:
+    except JSONFormatError as exc:  # the model answered with invalid JSON
         record.update(error=exc.message_vi, seconds=round(time.perf_counter() - start, 1))
+        return record
+    except LLMError as exc:  # overload, quota, network: not a prompt-quality problem
+        record.update(error=exc.message_vi, api_error=True, seconds=round(time.perf_counter() - start, 1))
         return record
     base = raw.get("transcribed_text") or text
     originals = [e.get("original") for e in raw.get("errors") or [] if isinstance(e, dict)]
@@ -58,15 +61,17 @@ def run_one(text: str, attachments: list, task: str, role: str, model: str | Non
 
 
 def summarize(runs: list[dict]) -> dict:
-    total = len(runs)
-    valid = [r for r in runs if r["json_valid"]]
+    answered = [r for r in runs if not r.get("api_error")]
+    total = len(answered)
+    valid = [r for r in answered if r["json_valid"]]
     raw_errors = sum(r.get("raw_error_count", 0) for r in valid)
     matched = sum(r.get("matched_originals", 0) for r in valid)
     exp_total = sum(len(r["expected_errors"]) for r in valid)
     exp_found = sum(len(r["detected"]) for r in valid)
     fp = [len(r["result"]["errors"]) for r in valid if not r["expected_errors"]]
     summary = {
-        "runs": total,
+        "runs": len(runs),
+        "api_errors": len(runs) - total,
         "json_valid": len(valid) / total if total else 0,
         "json_first_try": sum(1 for r in valid if r["calls"] == 1) / total if total else 0,
         "original_match": matched / raw_errors if raw_errors else 1.0,
@@ -90,7 +95,8 @@ def to_markdown(meta: dict, summary: dict, runs: list[dict], file_runs: list[dic
     lines = [
         f"# Báo cáo đánh giá prompt — {meta['timestamp']}",
         "",
-        f"Model: `{meta['model']}` · Effort: `{meta['effort'] or '-'}` · Số lượt: {summary['runs']}",
+        f"Model: `{meta['model']}` · Effort: `{meta['effort'] or '-'}` · Số lượt: {summary['runs']} "
+        f"(lỗi API — quá tải/hạn mức, không tính vào chỉ số: {summary['api_errors']})",
         "",
         "| Chỉ số | Kết quả | Ngưỡng | Đạt |",
         "|---|---|---|---|",
@@ -146,6 +152,7 @@ def main() -> int:
     parser.add_argument("--roles", nargs="+", default=["student", "teacher"], choices=["student", "teacher"])
     parser.add_argument("--ids", nargs="+", help="only run these sample ids")
     parser.add_argument("--files", action="store_true", help="also run files in web/samples/files")
+    parser.add_argument("--delay", type=float, default=0, help="seconds to wait between calls (free-tier rate limits)")
     args = parser.parse_args()
 
     settings = get_settings()
@@ -168,6 +175,7 @@ def main() -> int:
     for sample in samples:
         for role in args.roles:
             print(f"→ {sample['id']} [{role}] ...", end=" ", flush=True)
+            time.sleep(args.delay)
             record = run_one(sample["text"], [], sample["task"], role, model)
             record.update(id=sample["id"], level=sample["level"], text=sample["text"],
                           expected_errors=sample["expected_errors"])
@@ -189,6 +197,7 @@ def main() -> int:
                 print(exc.message_vi)
                 continue
             text = "" if att.is_binary else (att.text or "")[: settings.max_input_chars]
+            time.sleep(args.delay)
             record = run_one(text, [att], "", "student", model)
             record.update(file=path.name, kind=att.kind)
             file_runs.append(record)
@@ -206,7 +215,8 @@ def main() -> int:
 
     if summary:
         print()
-        print(f"JSON hợp lệ: {summary['json_valid']:.0%} · original khớp: {summary['original_match']:.0%} · "
+        print(f"Lỗi API (không tính): {summary['api_errors']}/{summary['runs']} · "
+              f"JSON hợp lệ: {summary['json_valid']:.0%} · original khớp: {summary['original_match']:.0%} · "
               f"phát hiện: {summary['detection']:.0%} · báo nhầm tối đa: {summary['false_positive_max']}")
         print("Đạt tiêu chí 1.8" if all(summary["passed"].values()) else "Chưa đạt tiêu chí 1.8")
     print(f"Báo cáo: {md_path}")

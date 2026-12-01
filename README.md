@@ -47,6 +47,7 @@ Luôn chạy lệnh từ thư mục gốc repo.
    ANTHROPIC_API_KEY = "sk-ant-api03-..."
    ```
 4. Deploy. Đổi Secrets thì app tự khởi động lại.
+5. **Link gửi người dùng thử:** thêm `/~/+/` vào cuối, ví dụ `https://<tên-app>.streamlit.app/~/+/`. Link này mở thẳng app, không có khung bao của Streamlit Cloud (badge "Created by", "Hosted with Streamlit"). Badge nằm ở trang bao ngoài nên CSS trong app không ẩn được. Đây là đường dẫn nội bộ của Streamlit Cloud, không có trong tài liệu chính thức. Nếu app đang "ngủ", mở link thường một lần để đánh thức.
 
 ### Docker (Render, Railway, Hugging Face Spaces, VPS)
 
@@ -90,7 +91,8 @@ Thứ tự ưu tiên: biến môi trường thật > file `.env` ở thư mục 
 | `PROVIDER` | Không | `gemini` | Web, Add-on | Nhà cung cấp AI: `gemini` hoặc `anthropic` |
 | `GEMINI_API_KEY` | Có khi `PROVIDER=gemini` | — | Web, Add-on | Key từ https://aistudio.google.com/apikey (bắt đầu `AQ.` hoặc `AIza`) |
 | `ANTHROPIC_API_KEY` | Có khi `PROVIDER=anthropic` | — | Web, Add-on | Key từ https://console.anthropic.com (bắt đầu `sk-ant-api`) |
-| `MODEL` | Không | `gemini-4-hydrogen` / `claude-sonnet-5-5` | Web, Add-on | Model theo nhà cung cấp. Rẻ hơn: `gemini-3.5-flash-lite` / `claude-haiku-5-5` |
+| `MODEL` | Không | `gemini-4-hydrogen` / `claude-sonnet-5-5` | Web, Add-on | Model mặc định theo nhà cung cấp. Rẻ hơn: `gemini-3.5-flash-lite` / `claude-haiku-5-5` |
+| `MODEL_OPTIONS` | Không | Gemini: `gemini-4-hydrogen, gemini-3.5-flash-lite, gemini-4-carbon`; Anthropic: `claude-sonnet-5-5, claude-haiku-5-5, claude-opus-5-5` | Web | Danh sách model người dùng chọn được ở sidebar (phân cách bằng dấu phẩy). `MODEL` luôn đứng đầu và được chọn sẵn |
 | `EFFORT` | Không | `low` | Web, Add-on | Mức suy luận `low`/`medium`/`high`/`xhigh`/`max` (Gemini: `thinking_level`; Anthropic: `effort`). Để trống thì không gửi |
 | `APP_TITLE` | Không | `Gia sư tiếng Anh AI (Demo)` | Web | Tiêu đề trang |
 | `MAX_INPUT_CHARS` | Không | `3000` | Web, Add-on | Giới hạn độ dài văn bản mỗi lần sửa / mỗi tin nhắn |

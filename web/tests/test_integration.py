@@ -20,9 +20,15 @@ S01 = (
 
 
 def test_request_correction_returns_valid_dict():
-    from correction import request_correction
+    from correction import JSONFormatError, request_correction
+    from llm_client import LLMError
 
-    result = request_correction(S01, [], "Write about your favourite hobby.", "teacher", "auto", False)
+    try:
+        result = request_correction(S01, [], "Write about your favourite hobby.", "teacher", "auto", False)
+    except JSONFormatError:
+        raise
+    except LLMError as exc:  # overload / quota / network is not a code failure
+        pytest.skip(f"provider unavailable: {exc.message_vi}")
     assert result["errors"], "expected at least one error"
     for err in result["errors"]:
         assert err["original"] in S01

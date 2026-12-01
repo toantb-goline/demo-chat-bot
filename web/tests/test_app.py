@@ -125,6 +125,25 @@ def test_correction_flow_renders_card(use_env, fake_llm):
     assert "5 câu bài tập" in fake_llm["stream"][-1][-1]["content"][-1]["text"]
 
 
+def test_selected_model_is_used(use_env, monkeypatch):
+    use_env(GEMINI_API_KEY="AQ.test-abcd")
+    used = []
+
+    def recording_stream(system, messages, max_tokens, model=None):
+        used.append(model)
+        yield "ok"
+
+    monkeypatch.setattr(llm_client, "stream", recording_stream)
+    at = run_app()
+    model_box = at.sidebar.selectbox(key="model")
+    assert model_box.value == "gemini-4-hydrogen"  # Gemini default model is preselected
+    at.chat_input[0].set_value("Câu 1").run()
+    model_box = at.sidebar.selectbox(key="model")
+    model_box.set_value("gemini-3.5-flash-lite").run()
+    at.chat_input[0].set_value("Câu 2").run()
+    assert used == ["gemini-4-hydrogen", "gemini-3.5-flash-lite"]
+
+
 def test_correction_text_too_long_is_blocked(use_env, fake_llm):
     use_env(GEMINI_API_KEY="AQ.test-abcd", MAX_INPUT_CHARS="20")
     at = AppTest.from_file(APP, default_timeout=30)

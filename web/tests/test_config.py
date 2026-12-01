@@ -40,6 +40,20 @@ def test_model_of_other_provider_is_replaced(tmp_path, monkeypatch):
     assert any("MODEL" in w for w in s.warnings)
 
 
+def test_model_options_default_and_custom(tmp_path, monkeypatch):
+    from config import DEFAULT_MODEL_OPTIONS
+
+    s = load_settings(tmp_path / "none.env")
+    assert s.model_options[0] == DEFAULT_MODELS["gemini"]
+    assert list(s.model_options) == DEFAULT_MODEL_OPTIONS["gemini"]
+
+    monkeypatch.setenv("MODEL", "gemini-3.5-flash-lite")
+    monkeypatch.setenv("MODEL_OPTIONS", "gemini-4-hydrogen, claude-haiku-5-5 ,gemini-3.5-flash-lite")
+    s = load_settings(tmp_path / "none.env")
+    assert s.model_options == ("gemini-3.5-flash-lite", "gemini-4-hydrogen")  # default first, wrong provider dropped
+    assert any("MODEL_OPTIONS" in w for w in s.warnings)
+
+
 def test_invalid_provider_falls_back(tmp_path, monkeypatch):
     monkeypatch.setenv("PROVIDER", "openai")
     s = load_settings(tmp_path / "none.env")

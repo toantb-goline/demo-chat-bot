@@ -127,6 +127,8 @@ def init_state() -> None:
     ss.setdefault("level", "auto")
     ss.setdefault("task", "")
     ss.setdefault("flash", [])
+    if ss.get("model") not in settings.model_options:
+        ss.model = settings.model
 
 
 def apply_suggestion(index: int) -> None:
@@ -440,14 +442,19 @@ def handle_submit(text: str, files: list, mode: str, chat_area) -> None:
                 ss.api_calls += 1
                 if mode == "chat":
                     reply = st.write_stream(
-                        stream(load_prompt("chat_system"), build_api_messages(chat["messages"]), settings.max_tokens_chat)
+                        stream(
+                            load_prompt("chat_system"),
+                            build_api_messages(chat["messages"]),
+                            settings.max_tokens_chat,
+                            model=ss.model,
+                        )
                     )
                     reply = reply if isinstance(reply, str) else "".join(str(r) for r in reply)
                     chat["messages"].append({"role": "assistant", "kind": "text", "text": reply})
                 else:
                     hint_only = hint_only_active()
                     with st.spinner("Đang chấm bài..."):
-                        result = request_correction(essay, used, task, ss.role, ss.level, hint_only)
+                        result = request_correction(essay, used, task, ss.role, ss.level, hint_only, model=ss.model)
                     chat["messages"].append(
                         {
                             "role": "assistant",
@@ -486,6 +493,16 @@ with st.sidebar:
     st.markdown("**⚙️ Cài đặt**")
     st.radio("Vai trò", list(ROLE_LABELS), format_func=ROLE_LABELS.get, key="role", horizontal=True)
     st.selectbox("Trình độ", LEVELS, format_func=lambda v: "Tự nhận diện" if v == "auto" else v, key="level")
+    if settings.mock_llm:
+        st.caption("Model: Nội dung mẫu (MOCK_LLM)")
+    else:
+        st.selectbox(
+            "Model AI",
+            settings.model_options,
+            format_func=lambda m: f"{m} (mặc định)" if m == settings.model else m,
+            key="model",
+            help="Model đang quá tải hoặc chậm thì chọn model khác. Áp dụng cho tin nhắn tiếp theo.",
+        )
     if ss.role == "student":
         st.toggle("Chỉ gợi ý (không đưa đáp án)", key="hint_only")
     st.text_input("Đề bài (tùy chọn, dùng khi Sửa bài)", key="task", placeholder="VD: Write about your hobby")
@@ -502,8 +519,6 @@ with st.sidebar:
     if settings.feedback_form_url:
         st.link_button("📝 Gửi phản hồi cho nhóm phát triển", settings.feedback_form_url, width="stretch")
     st.caption("Bot là công cụ hỗ trợ học. Giáo viên là người chấm cuối cùng.")
-    engine = "Nội dung mẫu (MOCK_LLM)" if settings.mock_llm else f"`{settings.model}`"
-    st.caption(f"Model: {engine}")
 
 # Chat area
 active_chat = ss.chats[ss.active_chat_id]

@@ -98,6 +98,7 @@ def test_gemini_stream_yields_text_and_truncation_note(gemini_settings, monkeypa
         (404, {"error": {"code": 404, "message": "not found", "status": "NOT_FOUND"}}, "Không tìm thấy model"),
         (429, {"error": {"code": 429, "message": "quota", "status": "RESOURCE_EXHAUSTED"}}, "hạn mức"),
         (500, {"error": {"code": 500, "message": "boom", "status": "INTERNAL"}}, "mã 500"),
+        (503, {"error": {"code": 503, "message": "high demand", "status": "UNAVAILABLE"}}, "chọn model khác"),
     ],
 )
 def test_gemini_error_mapping(gemini_settings, monkeypatch, code, body, expected):

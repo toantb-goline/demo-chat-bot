@@ -54,12 +54,17 @@ REQUIRED_VARS = ["ANTHROPIC_API_KEY"]
 # Defaults for optional variables (string values, parsed below).
 PROVIDERS = ["gemini", "anthropic"]
 DEFAULT_MODELS = {"gemini": "gemini-4-hydrogen", "anthropic": "claude-sonnet-5-5"}
+DEFAULT_MODEL_OPTIONS = {
+    "gemini": ["gemini-4-hydrogen", "gemini-3.5-flash-lite", "gemini-4-carbon"],
+    "anthropic": ["claude-sonnet-5-5", "claude-haiku-5-5", "claude-opus-5-5"],
+}
 KEY_VARS = {"gemini": "GEMINI_API_KEY", "anthropic": "ANTHROPIC_API_KEY"}
 GEMINI_KEY_PREFIXES = ("AIza", "AQ.")  # classic Google API key / auth key (default since 2026-05)
 
 DEFAULTS: dict[str, str] = {
     "PROVIDER": "gemini",
     "MODEL": "",  # empty = DEFAULT_MODELS[PROVIDER]
+    "MODEL_OPTIONS": "",  # comma-separated; empty = DEFAULT_MODEL_OPTIONS[PROVIDER]
     "EFFORT": "low",
     "APP_TITLE": "Gia sư tiếng Anh AI (Demo)",
     "MAX_INPUT_CHARS": "3000",
@@ -97,7 +102,7 @@ class Settings:
     provider: str  # "gemini" | "anthropic"
     gemini_api_key: str
     anthropic_api_key: str
-    model: str
+    model: str  # default model; users can pick another one from model_options
     effort: str  # empty string = do not send effort / thinking level
     app_title: str
     max_input_chars: int
@@ -112,6 +117,7 @@ class Settings:
     feedback_form_url: str
     log_level: str
     port: int
+    model_options: tuple[str, ...] = ()  # models selectable in the UI; always starts with `model`
     mock_llm: bool = False  # UI testing without an API key: canned answers, no API calls
     env_file_found: bool = False
     warnings: tuple[str, ...] = field(default_factory=tuple)
@@ -267,6 +273,13 @@ def load_settings(env_file: Path | None = ENV_FILE) -> Settings:
         )
         model = DEFAULT_MODELS[provider]
 
+    raw_options = [m.strip() for m in text("MODEL_OPTIONS").split(",") if m.strip()]
+    options = [m for m in raw_options if not m.lower().startswith(other_prefix)]
+    if len(options) < len(raw_options):
+        warnings.append(f"MODEL_OPTIONS có model không thuộc nhà cung cấp {provider}, đã bỏ qua.")
+    options = options or DEFAULT_MODEL_OPTIONS[provider]
+    model_options = tuple(dict.fromkeys([model, *options]))  # default first, no duplicates
+
     log_level = text("LOG_LEVEL").upper()
     if log_level not in LOG_LEVELS:
         warnings.append(f"LOG_LEVEL={log_level!r} không hợp lệ, dùng INFO.")
@@ -279,6 +292,7 @@ def load_settings(env_file: Path | None = ENV_FILE) -> Settings:
         gemini_api_key=gemini_key,
         anthropic_api_key=anthropic_key,
         model=model,
+        model_options=model_options,
         effort=effort,
         app_title=text("APP_TITLE"),
         max_input_chars=ints["MAX_INPUT_CHARS"],

@@ -28,6 +28,10 @@ SCORE_LABELS_VI = {
 TOKEN_RE = re.compile(r"\s+|\w+|[^\w\s]")
 
 
+class JSONFormatError(LLMError):
+    """The model answered, but not with valid JSON (even after one retry)."""
+
+
 # --- Request -----------------------------------------------------------------------------
 
 
@@ -93,7 +97,7 @@ def request_correction_raw(
         return parse_json(raw), 2
     except ValueError as exc:
         logger.error("Invalid JSON after retry (%s). Reply head: %r", exc, raw[:200])
-        raise LLMError("AI trả kết quả không đúng định dạng. Hãy thử lại, hoặc rút ngắn bài viết.") from exc
+        raise JSONFormatError("AI trả kết quả không đúng định dạng. Hãy thử lại, hoặc rút ngắn bài viết.") from exc
 
 
 def _as_text(value) -> str:

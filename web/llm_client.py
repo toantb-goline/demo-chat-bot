@@ -33,6 +33,10 @@ class LLMError(Exception):
         self.message_vi = message_vi
 
 
+def overloaded_message(model: str) -> str:
+    return f"Model `{model}` đang quá tải. Thử lại sau ít phút hoặc chọn model khác ở mục Cài đặt."
+
+
 @functools.lru_cache(maxsize=None)
 def load_prompt(name: str) -> str:
     """Read web/prompts/<name>.md."""
@@ -222,7 +226,12 @@ def map_gemini_error(exc: Exception, model: str) -> LLMError:
         if code == 404:
             return LLMError(f"Không tìm thấy model `{model}`. Kiểm tra biến `MODEL`.")
         if code == 429:
-            return LLMError("Đã hết hạn mức Gemini (quota) hoặc gọi quá nhanh. Thử lại sau ít phút.")
+            return LLMError(
+                f"Model `{model}` đã hết hạn mức (quota) hoặc bị gọi quá nhanh. "
+                "Thử lại sau ít phút hoặc chọn model khác ở mục Cài đặt."
+            )
+        if code == 503:
+            return LLMError(overloaded_message(model))
         if code == 400:
             return LLMError(f"Yêu cầu bị Gemini từ chối (mã 400): {exc.message or ''}. Nếu lỗi nhắc tới thinking, đặt `EFFORT=` (để trống).")
         return LLMError(f"Máy chủ AI gặp lỗi (mã {code}). Thử lại sau.")
@@ -259,6 +268,8 @@ def map_error(exc: Exception, model: str) -> LLMError:
         msg = "Không kết nối được tới Anthropic API. Kiểm tra mạng."
     elif isinstance(exc, anthropic.BadRequestError) and "credit balance" in str(exc).lower():
         msg = "Tài khoản Anthropic đã hết credit. Nạp thêm trên Anthropic Console."
+    elif isinstance(exc, anthropic.APIStatusError) and exc.status_code == 529:
+        msg = overloaded_message(model)
     elif isinstance(exc, anthropic.APIStatusError):
         msg = f"Máy chủ AI gặp lỗi (mã {exc.status_code}). Thử lại sau."
     else:
