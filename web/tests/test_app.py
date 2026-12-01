@@ -77,6 +77,14 @@ def test_missing_key_shows_vietnamese_error(use_env):
     assert len(at.chat_input) == 0
 
 
+def test_wrong_key_kind_is_blocked_with_clear_message(use_env, fake_llm):
+    use_env(ANTHROPIC_API_KEY="AIzaSyExampleExample")
+    at = run_app()
+    assert not at.exception
+    assert "key Gemini" in at.error[0].value
+    assert len(at.chat_input) == 0
+
+
 def test_welcome_screen_and_suggestion_prefills(use_env, fake_llm):
     use_env(ANTHROPIC_API_KEY="sk-ant-test-abcd")
     at = run_app()

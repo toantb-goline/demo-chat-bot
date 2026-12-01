@@ -63,7 +63,9 @@ def main() -> int:
         report(WARN, warning)
     if settings.mock_llm:
         report(WARN, "MOCK_LLM=true: web app trả lời bằng nội dung mẫu, không gọi API. Tắt khi demo thật.")
-    if settings.anthropic_api_key:
+    if settings.key_problem():
+        report(FAIL, settings.key_problem().replace("`", ""))
+    elif settings.anthropic_api_key:
         report(OK, f"ANTHROPIC_API_KEY = {settings.masked_key()}")
     report(OK, f"MODEL = {settings.model}, EFFORT = {settings.effort or '(không gửi)'}")
     print(
@@ -87,6 +89,8 @@ def main() -> int:
     if not settings.anthropic_api_key:
         status = WARN if settings.mock_llm else FAIL
         report(status, "Bỏ qua gọi thử API vì thiếu ANTHROPIC_API_KEY.")
+    elif settings.key_problem():
+        report(FAIL, "Bỏ qua gọi thử API vì key không đúng loại.")
     else:
         from llm_client import LLMError, complete
 

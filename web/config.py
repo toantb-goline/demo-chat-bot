@@ -125,6 +125,23 @@ class Settings:
         prefix = "sk-ant-" if key.startswith("sk-ant-") else ""
         return f"{prefix}…{key[-4:]}"
 
+    def key_problem(self) -> str | None:
+        """Vietnamese message when the key is clearly not an Anthropic API key, else None."""
+        key = self.anthropic_api_key
+        console = "Tạo API key trên Anthropic Console (console.anthropic.com), key bắt đầu bằng `sk-ant-api`."
+        if not key or self.mock_llm:
+            return None
+        if key.startswith("sk-ant-oat"):
+            return (
+                "`ANTHROPIC_API_KEY` đang là OAuth token của gói Claude (`claude setup-token`). "
+                "Token này không dùng được cho app phục vụ người khác. " + console
+            )
+        if key.startswith("AIza"):
+            return "`ANTHROPIC_API_KEY` đang là key Gemini (Google). App chỉ dùng key Anthropic. " + console
+        if key.startswith("sk-") and not key.startswith("sk-ant-"):
+            return "`ANTHROPIC_API_KEY` đang là key OpenAI. App chỉ dùng key Anthropic. " + console
+        return None
+
     @property
     def max_file_bytes(self) -> int:
         return self.max_file_mb * 1024 * 1024
@@ -188,12 +205,7 @@ def load_settings(env_file: Path | None = ENV_FILE) -> Settings:
         return value
 
     api_key = (_lookup("ANTHROPIC_API_KEY", file_values) or "").strip()
-    if api_key.startswith("sk-ant-oat"):
-        warnings.append(
-            "ANTHROPIC_API_KEY là OAuth token của gói Claude (claude setup-token), không dùng được cho app này. "
-            "Tạo API key trên Anthropic Console (dạng sk-ant-api...)."
-        )
-    elif api_key and not api_key.startswith("sk-ant-"):
+    if api_key and not api_key.startswith(("sk-ant-", "sk-", "AIza")):  # known wrong kinds: key_problem()
         warnings.append("ANTHROPIC_API_KEY không bắt đầu bằng 'sk-ant-'. Kiểm tra lại key.")
 
     # EFFORT: an explicitly empty value means "do not send effort".

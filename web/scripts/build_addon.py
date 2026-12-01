@@ -81,6 +81,9 @@ def main() -> int:
     if not settings.anthropic_api_key:  # the add-on has no mock mode
         print("❌ Thiếu ANTHROPIC_API_KEY. Điền vào file .env ở thư mục gốc rồi chạy lại.")
         return 1
+    if settings.key_problem():
+        print("❌ " + settings.key_problem().replace("`", ""))
+        return 1
 
     prompt_path = DOCS_ADDON_DIR / "Prompt.js"
     config_path = DOCS_ADDON_DIR / "Config.js"

@@ -38,6 +38,15 @@ if _missing:
     )
     st.stop()
 
+_key_problem = settings.key_problem()
+if _key_problem:
+    st.error(
+        f"**API key không đúng loại.** {_key_problem}\n\n"
+        "Sửa trong **Secrets** (Streamlit Community Cloud) hoặc file `.env` (local), rồi tải lại trang. "
+        "Muốn thử giao diện khi chưa có key: đặt `MOCK_LLM = \"true\"`."
+    )
+    st.stop()
+
 from attachments import SUPPORTED_EXTS, AttachmentError, process_upload, to_content_blocks, validate_upload  # noqa: E402
 from correction import (  # noqa: E402
     SCORE_KEYS,
@@ -490,6 +499,8 @@ with st.sidebar:
     if settings.feedback_form_url:
         st.link_button("📝 Gửi phản hồi cho nhóm phát triển", settings.feedback_form_url, width="stretch")
     st.caption("Bot là công cụ hỗ trợ học. Giáo viên là người chấm cuối cùng.")
+    engine = "Nội dung mẫu (MOCK_LLM)" if settings.mock_llm else f"`{settings.model}`"
+    st.caption(f"Model: {engine}")
 
 # Chat area
 active_chat = ss.chats[ss.active_chat_id]

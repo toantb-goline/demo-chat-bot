@@ -74,10 +74,22 @@ def test_key_without_prefix_warns_but_is_kept(tmp_path, monkeypatch):
     assert any("sk-ant-" in w for w in s.warnings)
 
 
-def test_oauth_token_warns(tmp_path, monkeypatch):
-    monkeypatch.setenv("ANTHROPIC_API_KEY", "sk-ant-oat01-something-abcd")
-    s = load_settings(tmp_path / "none.env")
-    assert any("OAuth" in w for w in s.warnings)
+@pytest.mark.parametrize(
+    "key, expected",
+    [
+        ("sk-ant-oat01-something-abcd", "OAuth"),
+        ("AIzaSyExampleExample", "Gemini"),
+        ("sk-proj-exampleexample", "OpenAI"),
+        ("sk-ant-api03-example-abcd", None),
+    ],
+)
+def test_key_problem_detects_wrong_kinds(tmp_path, monkeypatch, key, expected):
+    monkeypatch.setenv("ANTHROPIC_API_KEY", key)
+    problem = load_settings(tmp_path / "none.env").key_problem()
+    if expected is None:
+        assert problem is None
+    else:
+        assert expected in problem
 
 
 def test_empty_effort_means_omit(tmp_path, monkeypatch):
