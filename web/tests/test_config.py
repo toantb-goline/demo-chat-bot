@@ -79,6 +79,7 @@ def test_key_without_prefix_warns_but_is_kept(tmp_path, monkeypatch):
     [
         ("sk-ant-oat01-something-abcd", "OAuth"),
         ("AIzaSyExampleExample", "Gemini"),
+        ("AQ.ExampleGeminiAuthKey", "Gemini"),
         ("sk-proj-exampleexample", "OpenAI"),
         ("sk-ant-api03-example-abcd", None),
     ],

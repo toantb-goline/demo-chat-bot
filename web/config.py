@@ -136,7 +136,7 @@ class Settings:
                 "`ANTHROPIC_API_KEY` đang là OAuth token của gói Claude (`claude setup-token`). "
                 "Token này không dùng được cho app phục vụ người khác. " + console
             )
-        if key.startswith("AIza"):
+        if key.startswith(("AIza", "AQ.")):  # Google API key / newer Gemini auth key
             return "`ANTHROPIC_API_KEY` đang là key Gemini (Google). App chỉ dùng key Anthropic. " + console
         if key.startswith("sk-") and not key.startswith("sk-ant-"):
             return "`ANTHROPIC_API_KEY` đang là key OpenAI. App chỉ dùng key Anthropic. " + console
@@ -205,7 +205,7 @@ def load_settings(env_file: Path | None = ENV_FILE) -> Settings:
         return value
 
     api_key = (_lookup("ANTHROPIC_API_KEY", file_values) or "").strip()
-    if api_key and not api_key.startswith(("sk-ant-", "sk-", "AIza")):  # known wrong kinds: key_problem()
+    if api_key and not api_key.startswith(("sk-ant-", "sk-", "AIza", "AQ.")):  # known wrong kinds: key_problem()
         warnings.append("ANTHROPIC_API_KEY không bắt đầu bằng 'sk-ant-'. Kiểm tra lại key.")
 
     # EFFORT: an explicitly empty value means "do not send effort".
