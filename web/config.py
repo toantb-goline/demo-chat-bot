@@ -210,25 +210,42 @@ def _lookup(name: str, file_values: dict[str, str | None]) -> str | None:
     return _read_streamlit_secret(name)
 
 
+CONFIG_VARS = ("GEMINI_API_KEY", "ANTHROPIC_API_KEY", *DEFAULTS)
+RawValues = tuple[tuple[str, "str | None"], ...]
+
+
+@functools.lru_cache(maxsize=4)
+def _read_env_file(path: str, mtime: float) -> dict[str, str | None]:
+    """Parse .env once per modification time."""
+    try:
+        return dict(dotenv_values(path, encoding="utf-8"))
+    except Exception as exc:  # unreadable .env should not crash the app
+        logger.warning("Cannot read %s: %s", path, exc)
+        return {}
+
+
+def _collect(env_file: Path | None) -> tuple[RawValues, bool]:
+    """Raw value of every config variable (None = unset), following the priority order."""
+    env_file_found = bool(env_file and env_file.is_file())
+    file_values = _read_env_file(str(env_file), env_file.stat().st_mtime) if env_file_found else {}
+    return tuple((name, _lookup(name, file_values)) for name in CONFIG_VARS), env_file_found
+
+
 def load_settings(env_file: Path | None = ENV_FILE) -> Settings:
     """Build Settings from the environment. Never raises for bad values."""
-    env_file_found = bool(env_file and env_file.is_file())
-    file_values: dict[str, str | None] = {}
-    if env_file_found:
-        try:
-            file_values = dict(dotenv_values(env_file, encoding="utf-8"))
-        except Exception as exc:  # unreadable .env should not crash the app
-            logger.warning("Cannot read %s: %s", env_file, exc)
+    return _build(*_collect(env_file))
 
+
+def _build(raw_values: RawValues, env_file_found: bool) -> Settings:
+    raw_map = dict(raw_values)
     warnings: list[str] = []
 
     def text(name: str) -> str:
-        raw = _lookup(name, file_values)
-        value = (raw or "").strip()
+        value = (raw_map.get(name) or "").strip()
         return value or DEFAULTS.get(name, "")
 
     def integer(name: str) -> int:
-        raw = (_lookup(name, file_values) or "").strip()
+        raw = (raw_map.get(name) or "").strip()
         default = int(DEFAULTS[name])
         if not raw:
             return default
@@ -247,13 +264,13 @@ def load_settings(env_file: Path | None = ENV_FILE) -> Settings:
         warnings.append(f"PROVIDER={provider!r} không hợp lệ (chọn {', '.join(PROVIDERS)}), dùng {DEFAULTS['PROVIDER']}.")
         provider = DEFAULTS["PROVIDER"]
 
-    anthropic_key = (_lookup("ANTHROPIC_API_KEY", file_values) or "").strip()
-    gemini_key = (_lookup("GEMINI_API_KEY", file_values) or "").strip()
+    anthropic_key = (raw_map.get("ANTHROPIC_API_KEY") or "").strip()
+    gemini_key = (raw_map.get("GEMINI_API_KEY") or "").strip()
     if provider == "anthropic" and anthropic_key and not anthropic_key.startswith(("sk-", *GEMINI_KEY_PREFIXES)):
         warnings.append("ANTHROPIC_API_KEY không bắt đầu bằng 'sk-ant-'. Kiểm tra lại key.")
 
     # EFFORT: an explicitly empty value means "do not send effort".
-    raw_effort = _lookup("EFFORT", file_values)
+    raw_effort = raw_map.get("EFFORT")
     if raw_effort is None:
         effort = DEFAULTS["EFFORT"]
     else:
@@ -320,10 +337,19 @@ def _setup_logging(settings: Settings) -> None:
     logging.getLogger("tutor").setLevel(settings.log_level)
 
 
-@functools.lru_cache(maxsize=1)
-def get_settings() -> Settings:
-    settings = load_settings()
+@functools.lru_cache(maxsize=8)
+def _settings_for(raw_values: RawValues, env_file_found: bool) -> Settings:
+    settings = _build(raw_values, env_file_found)
     _setup_logging(settings)
     for message in settings.warnings:
         logger.warning(message)
     return settings
+
+
+def get_settings() -> Settings:
+    """Current settings. Re-read on every call (cheap) so edits to Secrets, env or .env
+    apply without restarting the app; unchanged values return the same cached object."""
+    return _settings_for(*_collect(ENV_FILE))
+
+
+get_settings.cache_clear = _settings_for.cache_clear  # type: ignore[attr-defined]

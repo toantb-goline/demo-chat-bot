@@ -168,9 +168,27 @@ def test_mock_llm_does_not_require_key(tmp_path, monkeypatch):
     assert s.missing_required() == []
 
 
-def test_get_settings_is_cached():
+def test_get_settings_is_cached_but_follows_changes(monkeypatch, tmp_path):
+    monkeypatch.setattr(config, "ENV_FILE", tmp_path / "none.env")
     config.get_settings.cache_clear()
     try:
-        assert config.get_settings() is config.get_settings()
+        first = config.get_settings()
+        assert first is config.get_settings()  # unchanged values: same cached object
+        monkeypatch.setenv("MODEL", "gemini-3.5-flash-lite")  # e.g. Secrets edited on Streamlit Cloud
+        changed = config.get_settings()
+        assert changed.model == "gemini-3.5-flash-lite"
+        assert changed.model_options[0] == "gemini-3.5-flash-lite"
     finally:
         config.get_settings.cache_clear()
+
+
+def test_env_file_edits_are_picked_up(tmp_path):
+    import os
+
+    env = tmp_path / ".env"
+    env.write_text("MODEL=gemini-4-hydrogen\n", encoding="utf-8")
+    assert load_settings(env).model == "gemini-4-hydrogen"
+    env.write_text("MODEL=gemini-3.5-flash-lite\n", encoding="utf-8")
+    stat = env.stat()
+    os.utime(env, (stat.st_atime, stat.st_mtime + 5))  # make sure mtime changes
+    assert load_settings(env).model == "gemini-3.5-flash-lite"

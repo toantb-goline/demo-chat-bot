@@ -144,6 +144,16 @@ def test_selected_model_is_used(use_env, monkeypatch):
     assert used == ["gemini-4-hydrogen", "gemini-3.5-flash-lite"]
 
 
+def test_open_tab_follows_new_default_model(use_env, fake_llm):
+    use_env(GEMINI_API_KEY="AQ.test-abcd")
+    at = run_app()
+    assert at.session_state["model"] == "gemini-4-hydrogen"
+    use_env(GEMINI_API_KEY="AQ.test-abcd", MODEL="gemini-3.5-flash-lite")  # Secrets edited
+    at.run()
+    assert at.session_state["model"] == "gemini-3.5-flash-lite"
+    assert at.sidebar.selectbox(key="model").value == "gemini-3.5-flash-lite"
+
+
 def test_correction_text_too_long_is_blocked(use_env, fake_llm):
     use_env(GEMINI_API_KEY="AQ.test-abcd", MAX_INPUT_CHARS="20")
     at = AppTest.from_file(APP, default_timeout=30)

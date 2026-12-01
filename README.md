@@ -46,7 +46,7 @@ Luôn chạy lệnh từ thư mục gốc repo.
    PROVIDER = "anthropic"
    ANTHROPIC_API_KEY = "sk-ant-api03-..."
    ```
-4. Deploy. Đổi Secrets thì app tự khởi động lại.
+4. Deploy. Sửa Secrets thì app tự áp dụng sau khoảng 1 phút (Streamlit báo "Changes take around a minute to propagate"), không cần reboot. Tab đang mở cũng nhận giá trị mới ở lần thao tác tiếp theo, hoặc tải lại trang.
 5. **Link gửi người dùng thử:** thêm `/~/+/` vào cuối, ví dụ `https://<tên-app>.streamlit.app/~/+/`. Link này mở thẳng app, không có khung bao của Streamlit Cloud (badge "Created by", "Hosted with Streamlit"). Badge nằm ở trang bao ngoài nên CSS trong app không ẩn được. Đây là đường dẫn nội bộ của Streamlit Cloud, không có trong tài liệu chính thức. Nếu app đang "ngủ", mở link thường một lần để đánh thức.
 
 ### Docker (Render, Railway, Hugging Face Spaces, VPS)

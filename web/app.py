@@ -127,8 +127,10 @@ def init_state() -> None:
     ss.setdefault("level", "auto")
     ss.setdefault("task", "")
     ss.setdefault("flash", [])
-    if ss.get("model") not in settings.model_options:
+    # Follow MODEL when it changes (e.g. edited in Secrets), even in an already open tab.
+    if ss.get("model_default") != settings.model or ss.get("model") not in settings.model_options:
         ss.model = settings.model
+        ss.model_default = settings.model
 
 
 def apply_suggestion(index: int) -> None:

@@ -102,11 +102,16 @@ def stream(system: str, messages: list, max_tokens: int, model: str | None = Non
 # --- Gemini ------------------------------------------------------------------------------
 
 
-@functools.lru_cache(maxsize=1)
 def get_gemini_client():
+    return _gemini_client_for(get_settings().gemini_api_key)
+
+
+@functools.lru_cache(maxsize=2)
+def _gemini_client_for(api_key: str):
+    """One client per key, so a key changed in Secrets is picked up without a restart."""
     from google import genai
 
-    return genai.Client(api_key=get_settings().gemini_api_key)
+    return genai.Client(api_key=api_key)
 
 
 def _gemini_contents(messages: list[dict]) -> list:
@@ -243,11 +248,15 @@ def map_gemini_error(exc: Exception, model: str) -> LLMError:
 # --- Anthropic ---------------------------------------------------------------------------
 
 
-@functools.lru_cache(maxsize=1)
 def get_client():
+    return _anthropic_client_for(get_settings().anthropic_api_key)
+
+
+@functools.lru_cache(maxsize=2)
+def _anthropic_client_for(api_key: str):
     import anthropic
 
-    return anthropic.Anthropic(api_key=get_settings().anthropic_api_key)
+    return anthropic.Anthropic(api_key=api_key)
 
 
 def map_error(exc: Exception, model: str) -> LLMError:
