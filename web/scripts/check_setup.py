@@ -61,7 +61,9 @@ def main() -> int:
         report(FAIL, f"Thiếu biến bắt buộc {name}. Điền vào .env (local) hoặc Secrets/Environment Variables (deploy).")
     for warning in settings.warnings:
         report(WARN, warning)
-    if not settings.missing_required():
+    if settings.mock_llm:
+        report(WARN, "MOCK_LLM=true: web app trả lời bằng nội dung mẫu, không gọi API. Tắt khi demo thật.")
+    if settings.anthropic_api_key:
         report(OK, f"ANTHROPIC_API_KEY = {settings.masked_key()}")
     report(OK, f"MODEL = {settings.model}, EFFORT = {settings.effort or '(không gửi)'}")
     print(
@@ -82,8 +84,9 @@ def main() -> int:
             report(FAIL, f"Prompt {path} không tồn tại hoặc rỗng.")
 
     # 6. Real API call
-    if settings.missing_required():
-        report(FAIL, "Bỏ qua gọi thử API vì thiếu ANTHROPIC_API_KEY.")
+    if not settings.anthropic_api_key:
+        status = WARN if settings.mock_llm else FAIL
+        report(status, "Bỏ qua gọi thử API vì thiếu ANTHROPIC_API_KEY.")
     else:
         from llm_client import LLMError, complete
 

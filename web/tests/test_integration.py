@@ -6,7 +6,10 @@ from config import get_settings
 
 pytestmark = [
     pytest.mark.integration,
-    pytest.mark.skipif(bool(get_settings().missing_required()), reason="ANTHROPIC_API_KEY not configured"),
+    pytest.mark.skipif(
+        not get_settings().anthropic_api_key.startswith("sk-ant-api") or get_settings().mock_llm,
+        reason="needs a Console API key (sk-ant-api...) and MOCK_LLM off",
+    ),
 ]
 
 S01 = (

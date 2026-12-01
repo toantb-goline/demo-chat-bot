@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import functools
 import logging
+import re
 from collections.abc import Iterator
 
 import anthropic
@@ -115,6 +116,14 @@ def complete(system: str, messages: list, max_tokens: int, model: str | None = N
 
 def stream(system: str, messages: list, max_tokens: int, model: str | None = None) -> Iterator[str]:
     """Yield text chunks as they arrive (for st.write_stream)."""
+    if get_settings().mock_llm:
+        import mock_llm
+
+        last = messages[-1]["content"]
+        texts = [last] if isinstance(last, str) else [b["text"] for b in last if b.get("type") == "text"]
+        question = re.sub(r"<settings>.*?</settings>\s*", "", texts[-1] if texts else "", flags=re.S)
+        yield from mock_llm.chat_reply(question)
+        return
     kwargs = _request_kwargs(system, messages, max_tokens, model)
     try:
         with get_client().messages.stream(**kwargs) as s:

@@ -493,6 +493,10 @@ with st.sidebar:
 
 # Chat area
 active_chat = ss.chats[ss.active_chat_id]
+if settings.mock_llm:
+    from mock_llm import MOCK_NOTICE_VI
+
+    st.info(MOCK_NOTICE_VI)
 chat_area = st.container()
 with chat_area:
     if not active_chat["messages"]:

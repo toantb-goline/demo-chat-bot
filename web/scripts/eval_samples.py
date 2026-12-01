@@ -149,8 +149,11 @@ def main() -> int:
     args = parser.parse_args()
 
     settings = get_settings()
-    if settings.missing_required():
+    if not settings.anthropic_api_key:
         print("❌ Thiếu ANTHROPIC_API_KEY. Điền vào .env rồi chạy lại.")
+        return 1
+    if settings.mock_llm:
+        print("❌ MOCK_LLM=true: kết quả sẽ là nội dung mẫu. Đặt MOCK_LLM=false rồi chạy lại.")
         return 1
     model = args.model or settings.model
 

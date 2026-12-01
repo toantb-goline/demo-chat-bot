@@ -68,7 +68,9 @@ DEFAULTS: dict[str, str] = {
     "FEEDBACK_FORM_URL": "",
     "LOG_LEVEL": "INFO",
     "PORT": "8501",
+    "MOCK_LLM": "false",
 }
+TRUE_VALUES = {"1", "true", "yes", "on"}
 
 INT_VARS = [
     "MAX_INPUT_CHARS",
@@ -102,12 +104,14 @@ class Settings:
     feedback_form_url: str
     log_level: str
     port: int
+    mock_llm: bool = False  # UI testing without an API key: canned answers, no API calls
     env_file_found: bool = False
     warnings: tuple[str, ...] = field(default_factory=tuple)
 
     def missing_required(self) -> list[str]:
+        """Variables the web app cannot run without. MOCK_LLM=true needs no key."""
         missing = []
-        if not self.anthropic_api_key:
+        if not self.anthropic_api_key and not self.mock_llm:
             missing.append("ANTHROPIC_API_KEY")
         return missing
 
@@ -184,7 +188,12 @@ def load_settings(env_file: Path | None = ENV_FILE) -> Settings:
         return value
 
     api_key = (_lookup("ANTHROPIC_API_KEY", file_values) or "").strip()
-    if api_key and not api_key.startswith("sk-ant-"):
+    if api_key.startswith("sk-ant-oat"):
+        warnings.append(
+            "ANTHROPIC_API_KEY là OAuth token của gói Claude (claude setup-token), không dùng được cho app này. "
+            "Tạo API key trên Anthropic Console (dạng sk-ant-api...)."
+        )
+    elif api_key and not api_key.startswith("sk-ant-"):
         warnings.append("ANTHROPIC_API_KEY không bắt đầu bằng 'sk-ant-'. Kiểm tra lại key.")
 
     # EFFORT: an explicitly empty value means "do not send effort".
@@ -224,6 +233,7 @@ def load_settings(env_file: Path | None = ENV_FILE) -> Settings:
         feedback_form_url=text("FEEDBACK_FORM_URL"),
         log_level=log_level,
         port=ints["PORT"],
+        mock_llm=text("MOCK_LLM").lower() in TRUE_VALUES,
         env_file_found=env_file_found,
         warnings=tuple(warnings),
     )

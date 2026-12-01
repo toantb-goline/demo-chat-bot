@@ -29,6 +29,8 @@ Luôn chạy lệnh từ thư mục gốc repo.
 
 ## 2. Web deploy
 
+> **Chỉ muốn thử giao diện, chưa có key?** Khai báo `MOCK_LLM = "true"` thay cho `ANTHROPIC_API_KEY`. App chạy đủ các màn hình với câu trả lời mẫu, không tốn tiền. Khi có key thì xóa dòng này.
+
 ### Streamlit Community Cloud (khuyên dùng, miễn phí)
 
 1. Push repo lên GitHub (kiểm tra `.env` **không** có trong repo).
@@ -95,6 +97,9 @@ Thứ tự ưu tiên: biến môi trường thật > file `.env` ở thư mục 
 | `FEEDBACK_FORM_URL` | Không | trống = ẩn | Web | Link Google Form thu phản hồi |
 | `LOG_LEVEL` | Không | `INFO` | Web | Mức log |
 | `PORT` | Không | `8501` | Docker | Cổng web khi chạy bằng Docker |
+| `MOCK_LLM` | Không | `false` | Web | `true` = thử giao diện không cần key, trả lời bằng nội dung mẫu, không gọi API |
+
+> Chỉ dùng API key từ Anthropic Console (`sk-ant-api...`). Token từ `claude setup-token` (`sk-ant-oat...`) là token gói Claude cá nhân, điều khoản không cho dùng trong ứng dụng phục vụ người khác.
 
 ## Kiểm thử và đánh giá prompt
 

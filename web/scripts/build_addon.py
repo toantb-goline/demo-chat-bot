@@ -78,7 +78,7 @@ def main() -> int:
     args = parser.parse_args()
 
     settings = get_settings()
-    if settings.missing_required():
+    if not settings.anthropic_api_key:  # the add-on has no mock mode
         print("❌ Thiếu ANTHROPIC_API_KEY. Điền vào file .env ở thư mục gốc rồi chạy lại.")
         return 1
 

@@ -183,6 +183,28 @@ def test_image_not_resent_in_later_turns(use_env, fake_llm):
     assert "[Đã đính kèm ảnh: photo.jpg]" in payload[0]["content"][0]["text"]
 
 
+def test_mock_mode_works_without_key(use_env):
+    use_env(MOCK_LLM="true")
+    at = AppTest.from_file(APP, default_timeout=30)
+    at.session_state["mode"] = "correct"
+    at.run()
+    assert not at.exception
+    assert any("MOCK_LLM" in i.value for i in at.info)
+    at.chat_input[0].set_value("Last week we was happy. He don't like it.").run()
+    chat = at.session_state["chats"][at.session_state["active_chat_id"]]
+    result = chat["messages"][-1]["result"]
+    assert [e["original"] for e in result["errors"]] == ["we was", "He don't"]
+    assert result["corrected_text"] == "Last week we were happy. He doesn't like it."
+    at.session_state["mode"] = "chat"
+    at.chat_input[0].set_value("Present perfect là gì?").run()
+    assert "Present perfect là gì?" in chat_text(at)
+
+
+def chat_text(at) -> str:
+    chat = at.session_state["chats"][at.session_state["active_chat_id"]]
+    return chat["messages"][-1]["text"]
+
+
 def test_llm_error_is_shown_without_traceback(use_env, monkeypatch):
     use_env(ANTHROPIC_API_KEY="sk-ant-test-abcd")
 

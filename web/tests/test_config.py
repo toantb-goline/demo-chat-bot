@@ -74,6 +74,12 @@ def test_key_without_prefix_warns_but_is_kept(tmp_path, monkeypatch):
     assert any("sk-ant-" in w for w in s.warnings)
 
 
+def test_oauth_token_warns(tmp_path, monkeypatch):
+    monkeypatch.setenv("ANTHROPIC_API_KEY", "sk-ant-oat01-something-abcd")
+    s = load_settings(tmp_path / "none.env")
+    assert any("OAuth" in w for w in s.warnings)
+
+
 def test_empty_effort_means_omit(tmp_path, monkeypatch):
     monkeypatch.setenv("EFFORT", "")
     assert load_settings(tmp_path / "none.env").effort == ""
@@ -81,6 +87,14 @@ def test_empty_effort_means_omit(tmp_path, monkeypatch):
     s = load_settings(tmp_path / "none.env")
     assert s.effort == DEFAULTS["EFFORT"]
     assert s.warnings
+
+
+def test_mock_llm_does_not_require_key(tmp_path, monkeypatch):
+    assert load_settings(tmp_path / "none.env").mock_llm is False
+    monkeypatch.setenv("MOCK_LLM", "true")
+    s = load_settings(tmp_path / "none.env")
+    assert s.mock_llm is True
+    assert s.missing_required() == []
 
 
 def test_get_settings_is_cached(monkeypatch):

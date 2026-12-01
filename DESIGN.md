@@ -126,6 +126,7 @@ Một bộ biến, một file `.env` ở thư mục gốc. Local đọc từ `.e
 | `FEEDBACK_FORM_URL` | Không | trống = ẩn | Web | Link Google Form thu phản hồi |
 | `LOG_LEVEL` | Không | `INFO` | Web | Mức log |
 | `PORT` | Không | `8501` | Docker | Cổng web khi chạy bằng Docker |
+| `MOCK_LLM` | Không | `false` | Web | `true` = thử giao diện không cần key: trả lời bằng nội dung mẫu (`web/mock_llm.py`), không gọi API. Add-on và `eval_samples.py` không hỗ trợ |
 
 ### Thứ tự ưu tiên khi đọc (web/config.py)
 1. Biến môi trường thật (hệ điều hành, `docker run --env-file`, hoặc nền tảng deploy).

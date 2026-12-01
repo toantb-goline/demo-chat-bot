@@ -73,6 +73,10 @@ def request_correction_raw(
     settings = get_settings()
     binary = [a for a in attachments if a.is_binary][:1]
     from_image = bool(binary)
+    if settings.mock_llm:
+        import mock_llm
+
+        return mock_llm.correction(text, role, from_image), 1
     user_text = build_user_message(text, task, role, level, hint_only, from_image)
     content = to_content_blocks(binary, include_binary=True) + [{"type": "text", "text": user_text}]
     system = load_prompt("correction_system")
