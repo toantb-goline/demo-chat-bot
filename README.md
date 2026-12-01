@@ -7,7 +7,9 @@ Bot chat AI giúp giáo viên và học sinh Việt Nam sửa bài viết tiến
 
 Bối cảnh và quyết định: [CLAUDE.md](CLAUDE.md). Kế hoạch chi tiết: [DESIGN.md](DESIGN.md).
 
-**Chỉ cần điền biến môi trường là chạy, không sửa code.** Chỉ `ANTHROPIC_API_KEY` là bắt buộc.
+**Chỉ cần điền biến môi trường là chạy, không sửa code.** Nhà cung cấp AI chọn bằng `PROVIDER`: `gemini` (mặc định) hoặc `anthropic`. Chỉ key của nhà cung cấp đang chọn là bắt buộc.
+
+> ⚠️ **Điều khoản Gemini API:** người dùng phải từ 18 tuổi, và không được dùng trong ứng dụng "directed towards or likely to be accessed by individuals under the age of 18". Ở gói miễn phí, Google có thể dùng dữ liệu gửi lên để cải thiện sản phẩm và cho người xem xét. Với học sinh dưới 18 tuổi, dùng `PROVIDER=anthropic`.
 
 ---
 
@@ -17,7 +19,7 @@ Cần Python 3.11+.
 
 ```bash
 cp .env.example .env                 # Windows PowerShell: Copy-Item .env.example .env
-# Mở .env, điền ANTHROPIC_API_KEY=sk-ant-...
+# Mở .env, điền GEMINI_API_KEY=... (hoặc PROVIDER=anthropic + ANTHROPIC_API_KEY=sk-ant-api...)
 python -m venv .venv
 source .venv/bin/activate            # Windows: .venv\Scripts\activate
 pip install -r web/requirements.txt
@@ -29,7 +31,7 @@ Luôn chạy lệnh từ thư mục gốc repo.
 
 ## 2. Web deploy
 
-> **Chỉ muốn thử giao diện, chưa có key?** Khai báo `MOCK_LLM = "true"` thay cho `ANTHROPIC_API_KEY`. App chạy đủ các màn hình với câu trả lời mẫu, không tốn tiền. Khi có key thì xóa dòng này.
+> **Chỉ muốn thử giao diện, chưa có key?** Khai báo `MOCK_LLM = "true"`. App chạy đủ các màn hình với câu trả lời mẫu, không tốn tiền. Khi có key thì xóa dòng này.
 
 ### Streamlit Community Cloud (khuyên dùng, miễn phí)
 
@@ -37,8 +39,12 @@ Luôn chạy lệnh từ thư mục gốc repo.
 2. Vào https://share.streamlit.io → **Create app** → chọn repo, branch `main`, **Main file path:** `web/app.py`.
 3. **Advanced settings:** chọn Python 3.11+ và dán vào ô **Secrets** (chỉ cần các biến muốn khác mặc định):
    ```toml
-   ANTHROPIC_API_KEY = "sk-ant-..."
-   MODEL = "claude-sonnet-5-5"
+   GEMINI_API_KEY = "AQ...."
+   ```
+   Hoặc dùng Anthropic:
+   ```toml
+   PROVIDER = "anthropic"
+   ANTHROPIC_API_KEY = "sk-ant-api03-..."
    ```
 4. Deploy. Đổi Secrets thì app tự khởi động lại.
 
@@ -69,26 +75,28 @@ Mỗi lần cập nhật (từ thư mục gốc):
 python web/scripts/build_addon.py --push   # sinh Prompt.js + Config.js từ .env và web/prompts, rồi clasp push
 ```
 
-Tải lại Google Doc → menu **English Tutor → Kiểm tra cấu hình** (phải ✅) → **Mở gia sư**.
+Tải lại Google Doc → menu **English Tutor → Kiểm tra cấu hình** (phải ✅) → **Mở gia sư**. Add-on dùng cùng `PROVIDER` và key với web.
 
-> Ai có quyền Editor tài liệu đều đọc được API key trong trình soạn Apps Script. Chỉ chia sẻ cho người tin cậy, dùng key riêng có spending limit thấp.
+> Ai có quyền Editor tài liệu đều đọc được API key trong trình soạn Apps Script. Chỉ chia sẻ cho người tin cậy, dùng key riêng có giới hạn chi tiêu thấp.
 
 ---
 
 ## Biến môi trường
 
-Thứ tự ưu tiên: biến môi trường thật > file `.env` ở thư mục gốc > `st.secrets` > mặc định. Giá trị sai (không phải số, ≤ 0) thì dùng mặc định và ghi cảnh báo vào log.
+Thứ tự ưu tiên: biến môi trường thật > file `.env` ở thư mục gốc > `st.secrets` > mặc định. Giá trị sai (không phải số, ≤ 0, model của nhà cung cấp khác) thì dùng mặc định và ghi cảnh báo vào log.
 
 | Biến | Bắt buộc | Mặc định | Dùng ở | Ý nghĩa |
 |---|---|---|---|---|
-| `ANTHROPIC_API_KEY` | Có | — | Web, Add-on | API key Anthropic |
-| `MODEL` | Không | `claude-sonnet-5-5` | Web, Add-on | Model dùng cho mọi lời gọi (rẻ hơn: `claude-haiku-5-5`) |
-| `EFFORT` | Không | `low` | Web, Add-on | Mức suy luận `low`/`medium`/`high`/`xhigh`/`max`; để trống nếu model không hỗ trợ |
+| `PROVIDER` | Không | `gemini` | Web, Add-on | Nhà cung cấp AI: `gemini` hoặc `anthropic` |
+| `GEMINI_API_KEY` | Có khi `PROVIDER=gemini` | — | Web, Add-on | Key từ https://aistudio.google.com/apikey (bắt đầu `AQ.` hoặc `AIza`) |
+| `ANTHROPIC_API_KEY` | Có khi `PROVIDER=anthropic` | — | Web, Add-on | Key từ https://console.anthropic.com (bắt đầu `sk-ant-api`) |
+| `MODEL` | Không | `gemini-4-hydrogen` / `claude-sonnet-5-5` | Web, Add-on | Model theo nhà cung cấp. Rẻ hơn: `gemini-3.5-flash-lite` / `claude-haiku-5-5` |
+| `EFFORT` | Không | `low` | Web, Add-on | Mức suy luận `low`/`medium`/`high`/`xhigh`/`max` (Gemini: `thinking_level`; Anthropic: `effort`). Để trống thì không gửi |
 | `APP_TITLE` | Không | `Gia sư tiếng Anh AI (Demo)` | Web | Tiêu đề trang |
 | `MAX_INPUT_CHARS` | Không | `3000` | Web, Add-on | Giới hạn độ dài văn bản mỗi lần sửa / mỗi tin nhắn |
 | `MAX_CALLS_PER_SESSION` | Không | `40` | Web | Số lượt gọi API mỗi phiên |
-| `MAX_TOKENS_CORRECTION` | Không | `4000` | Web, Add-on | `max_tokens` cho tính năng sửa bài |
-| `MAX_TOKENS_CHAT` | Không | `1500` | Web, Add-on | `max_tokens` cho chat |
+| `MAX_TOKENS_CORRECTION` | Không | `4000` | Web, Add-on | Số token đầu ra tối đa cho tính năng sửa bài |
+| `MAX_TOKENS_CHAT` | Không | `1500` | Web, Add-on | Số token đầu ra tối đa cho chat |
 | `MAX_FILES_PER_MESSAGE` | Không | `3` | Web | Số file/ảnh tối đa mỗi tin nhắn |
 | `MAX_FILE_MB` | Không | `10` | Web | Dung lượng tối đa mỗi file |
 | `MAX_PDF_PAGES` | Không | `10` | Web | Số trang PDF tối đa |
@@ -99,7 +107,7 @@ Thứ tự ưu tiên: biến môi trường thật > file `.env` ở thư mục 
 | `PORT` | Không | `8501` | Docker | Cổng web khi chạy bằng Docker |
 | `MOCK_LLM` | Không | `false` | Web | `true` = thử giao diện không cần key, trả lời bằng nội dung mẫu, không gọi API |
 
-> Chỉ dùng API key từ Anthropic Console (`sk-ant-api...`). Token từ `claude setup-token` (`sk-ant-oat...`) là token gói Claude cá nhân, điều khoản không cho dùng trong ứng dụng phục vụ người khác.
+> Không dùng token của các gói chat cá nhân: `claude setup-token` (`sk-ant-oat...`), Gemini/ChatGPT Plus. App tự phát hiện và báo khi key sai loại.
 
 ## Kiểm thử và đánh giá prompt
 
@@ -108,12 +116,12 @@ pip install -r web/requirements-dev.txt
 pytest web/tests                              # unit test, không cần key; test gọi API thật tự skip nếu thiếu key
 python web/scripts/eval_samples.py            # chạy 18 đoạn mẫu × 2 vai trò, ghi web/results/<thời gian>.md
 python web/scripts/eval_samples.py --files    # thêm mẫu ảnh/PDF/DOCX trong web/samples/files
-python web/scripts/eval_samples.py --model claude-haiku-5-5   # so sánh model khác mà không sửa .env
+python web/scripts/eval_samples.py --model gemini-3.5-flash-lite   # so sánh model khác mà không sửa .env
 ```
 
 ## Kết thúc demo
 
-1. **Anthropic Console → API Keys → revoke key demo** (quan trọng nhất).
+1. **Thu hồi key demo** (quan trọng nhất): Google AI Studio → API Keys → xóa key; hoặc Anthropic Console → API Keys → revoke.
 2. Streamlit Cloud: xóa Secrets hoặc xóa app. Docker: xóa biến môi trường, dừng service.
 3. Local: xóa giá trị trong `.env`.
 4. Add-on: xóa `docs-addon/Config.js` rồi `clasp push`; xóa Script Properties nếu đã đặt.

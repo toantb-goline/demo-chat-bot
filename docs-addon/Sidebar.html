@@ -282,7 +282,7 @@
   updateHintVisibility();
   google.script.run.withSuccessHandler(function (cfg) {
     $('maxChars').textContent = cfg.maxInputChars;
-    if (!cfg.hasKey) showMessage('Chưa có ANTHROPIC_API_KEY. Điền .env rồi chạy: python web/scripts/build_addon.py --push', true);
+    if (!cfg.hasKey) showMessage('Chưa có ' + cfg.keyVar + '. Điền .env rồi chạy: python web/scripts/build_addon.py --push', true);
   }).getSidebarConfig();
 </script>
 </body>

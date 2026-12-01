@@ -106,13 +106,17 @@ english-tutor-bot/
 
 ## C. Cấu hình bằng biến môi trường (dùng chung Phần 1 và Phần 2)
 
+> **Cập nhật 2026-12-01:** mặc định chuyển sang Gemini (`PROVIDER=gemini`, SDK `google-genai`; add-on gọi REST `generateContent`). Anthropic vẫn dùng được bằng `PROVIDER=anthropic`. Các mục bên dưới nhắc tới Anthropic SDK áp dụng cho nhánh `anthropic`; `web/llm_client.py` chuyển định dạng tin nhắn chung sang từng nhà cung cấp. Lưu ý điều khoản Gemini (18+, xem CLAUDE.md). File `.env.example` trong repo là bản đầy đủ mới nhất.
+
 Một bộ biến, một file `.env` ở thư mục gốc. Local đọc từ `.env`; khi deploy, khai báo **cùng tên biến** trên nền tảng.
 
 | Biến | Bắt buộc | Mặc định | Dùng ở | Ý nghĩa |
 |---|---|---|---|---|
-| `ANTHROPIC_API_KEY` | Có | — | Web, Add-on | API key Anthropic |
-| `MODEL` | Không | `claude-sonnet-5-5` | Web, Add-on | Model dùng cho mọi lời gọi |
-| `EFFORT` | Không | `low` | Web, Add-on | Mức suy luận gửi qua `output_config.effort` (`low`/`medium`/`high`/`xhigh`/`max`). Để trống thì không gửi (model cũ không hỗ trợ). Mức thấp giữ token suy luận không ăn hết `max_tokens` |
+| `PROVIDER` | Không | `gemini` | Web, Add-on | Nhà cung cấp AI: `gemini` hoặc `anthropic` (thêm ngày 2026-12-01) |
+| `GEMINI_API_KEY` | Có khi `PROVIDER=gemini` | — | Web, Add-on | Key từ Google AI Studio (`AQ.`/`AIza`) |
+| `ANTHROPIC_API_KEY` | Có khi `PROVIDER=anthropic` | — | Web, Add-on | API key Anthropic (`sk-ant-api`) |
+| `MODEL` | Không | `gemini-4-hydrogen` / `claude-sonnet-5-5` | Web, Add-on | Model dùng cho mọi lời gọi, mặc định theo `PROVIDER`. Tên model của nhà cung cấp khác bị bỏ qua (cảnh báo) |
+| `EFFORT` | Không | `low` | Web, Add-on | Mức suy luận: Gemini gửi qua `thinking_config.thinking_level` (`max` → `XHIGH`), Anthropic qua `output_config.effort` (`low`/`medium`/`high`/`xhigh`/`max`). Để trống thì không gửi (model cũ không hỗ trợ). Mức thấp giữ token suy luận không ăn hết `max_tokens` |
 | `MAX_FILES_PER_MESSAGE` | Không | `3` | Web | Số file/ảnh tối đa mỗi tin nhắn |
 | `MAX_FILE_MB` | Không | `10` | Web | Dung lượng tối đa mỗi file |
 | `MAX_PDF_PAGES` | Không | `10` | Web | Số trang PDF tối đa |

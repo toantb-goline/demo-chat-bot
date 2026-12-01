@@ -25,10 +25,11 @@ Bot chat AI hỗ trợ **giáo viên và học sinh Việt Nam** học tiếng A
 | Hình thức demo | Trang web **một khung chat giống ChatGPT / Claude.ai**: sidebar lịch sử chat, ô nhập có đính kèm, nút gạt chế độ 💬 Hỏi đáp / ✍️ Sửa bài; kết quả sửa bài là thẻ trong bong bóng chat | Quen thuộc, chia sẻ bằng link, hiển thị lỗi trực quan |
 | Đính kèm | Ảnh (png, jpg, webp), PDF (có text hoặc scan), DOCX, TXT/MD. Ảnh thu nhỏ trước khi gửi; PDF có text chỉ gửi text; ảnh không gửi lại ở các lượt sau | Hỗ trợ ảnh chụp bài viết tay, tiết kiệm token |
 | Không chọn | App di động (quá tốn công), CLI (người dùng cuối không dùng được) | — |
-| Stack phần 1 | Python + Streamlit + Anthropic Python SDK | Nhanh nhất để có web chạy được |
+| Stack phần 1 | Python + Streamlit. Nhà cung cấp AI chọn bằng `PROVIDER`: **Gemini (mặc định, SDK `google-genai`)** hoặc Anthropic (SDK `anthropic`). Mọi lời gọi đi qua `web/llm_client.py` với một định dạng tin nhắn chung | Nhanh nhất để có web chạy được. Chuyển mặc định sang Gemini ngày 2026-12-01 theo yêu cầu chủ dự án |
+| Rủi ro Gemini | Điều khoản Gemini API yêu cầu người dùng từ 18 tuổi, cấm app hướng tới người dưới 18; gói miễn phí cho Google dùng dữ liệu. Chủ dự án đã được báo và chấp nhận. Khi demo với học sinh dưới 18 tuổi, dùng `PROVIDER=anthropic` | Tuân thủ điều khoản nhà cung cấp |
 | Chạy ở đâu | Phát triển local, sau đó **deploy lên Streamlit Community Cloud** (dự phòng: Docker trên Render/Railway/HF Spaces) | Cần link để gửi người dùng thử |
 | Cấu hình | **Mọi config và token qua biến môi trường**: `.env` ở local, Secrets / Environment Variables khi deploy. Chỉ `ANTHROPIC_API_KEY` bắt buộc, còn lại có mặc định | Điền env là test được ngay, không sửa code |
-| API key | Chỉ ở phía server, **không bao giờ** ở frontend hay trong git | Bảo mật |
+| API key | Chỉ ở phía server, **không bao giờ** ở frontend hay trong git. Chỉ dùng API key thật (AI Studio / Anthropic Console), không dùng token gói chat cá nhân | Bảo mật, điều khoản |
 | Chi phí | Đặt spending limit trên Anthropic Console; giới hạn độ dài input | Phòng link bị lan rộng |
 | Truy cập | **Không đăng nhập, không mật khẩu.** Bảo vệ chi phí bằng spending limit + giới hạn lượt/file; sau demo revoke key và xóa env | Demo ngắn, ít token |
 | Phần 2 | Tích hợp Google Docs bằng **Google Apps Script (container-bound) + sidebar** | Chrome extension khó đọc/sửa Docs vì Docs render bằng canvas |
@@ -63,6 +64,7 @@ Bot chat AI hỗ trợ **giáo viên và học sinh Việt Nam** học tiếng A
 
 ## 7. Nguồn tham khảo
 
+- Gemini API docs: https://aistudio.google.com/docs (models, thinking, api-key, terms)
 - Anthropic API docs: https://docs.claude.com/en/api/overview
 - Danh sách model hiện hành: https://docs.claude.com/en/docs/about-claude/models
 - Streamlit Community Cloud: https://docs.streamlit.io/deploy/streamlit-community-cloud

@@ -2,7 +2,7 @@
 
 Usage (from repo root):
     python web/scripts/eval_samples.py                       # all samples, student + teacher
-    python web/scripts/eval_samples.py --model claude-haiku-5-5
+    python web/scripts/eval_samples.py --model gemini-3.5-flash-lite
     python web/scripts/eval_samples.py --files               # also run files in web/samples/files
     python web/scripts/eval_samples.py --ids s01 s04 --roles student
 
@@ -149,8 +149,8 @@ def main() -> int:
     args = parser.parse_args()
 
     settings = get_settings()
-    if not settings.anthropic_api_key:
-        print("❌ Thiếu ANTHROPIC_API_KEY. Điền vào .env rồi chạy lại.")
+    if not settings.api_key:
+        print(f"❌ Thiếu {settings.key_var}. Điền vào .env rồi chạy lại.")
         return 1
     if settings.key_problem():
         print("❌ " + settings.key_problem().replace("`", ""))
@@ -196,7 +196,7 @@ def main() -> int:
 
     summary = summarize(runs) if runs else {}
     timestamp = datetime.now().strftime("%Y%m%d-%H%M%S")
-    meta = {"timestamp": timestamp, "model": model, "effort": settings.effort}
+    meta = {"timestamp": timestamp, "model": model, "provider": settings.provider, "effort": settings.effort}
     RESULTS_DIR.mkdir(parents=True, exist_ok=True)
     json_path = RESULTS_DIR / f"{timestamp}.json"
     md_path = RESULTS_DIR / f"{timestamp}.md"

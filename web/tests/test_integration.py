@@ -1,14 +1,15 @@
-"""Real API calls. Skipped automatically when ANTHROPIC_API_KEY is not configured."""
+"""Real API calls. Skipped automatically unless a usable key for PROVIDER is configured."""
 
 import pytest
 
 from config import get_settings
 
+_settings = get_settings()
 pytestmark = [
     pytest.mark.integration,
     pytest.mark.skipif(
-        not get_settings().anthropic_api_key.startswith("sk-ant-api") or get_settings().mock_llm,
-        reason="needs a Console API key (sk-ant-api...) and MOCK_LLM off",
+        not _settings.api_key or bool(_settings.key_problem()) or _settings.mock_llm,
+        reason="needs a valid key for the active PROVIDER and MOCK_LLM off",
     ),
 ]
 

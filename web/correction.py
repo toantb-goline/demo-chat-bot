@@ -81,14 +81,14 @@ def request_correction_raw(
     content = to_content_blocks(binary, include_binary=True) + [{"type": "text", "text": user_text}]
     system = load_prompt("correction_system")
 
-    raw = complete(system, [{"role": "user", "content": content}], settings.max_tokens_correction, model)
+    raw = complete(system, [{"role": "user", "content": content}], settings.max_tokens_correction, model, json_mode=True)
     try:
         return parse_json(raw), 1
     except ValueError as exc:
         logger.warning("Invalid JSON from model (%s); retrying once. Reply head: %r", exc, raw[:200])
 
     retry_content = content + [{"type": "text", "text": JSON_REMINDER}]
-    raw = complete(system, [{"role": "user", "content": retry_content}], settings.max_tokens_correction, model)
+    raw = complete(system, [{"role": "user", "content": retry_content}], settings.max_tokens_correction, model, json_mode=True)
     try:
         return parse_json(raw), 2
     except ValueError as exc:

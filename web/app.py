@@ -28,8 +28,11 @@ st.set_page_config(
 _missing = settings.missing_required()
 if _missing:
     names = ", ".join(f"`{name}`" for name in _missing)
+    _hint = settings.missing_key_hint()
     st.error(
-        f"**Thiếu cấu hình bắt buộc:** {names}\n\n"
+        f"**Thiếu cấu hình bắt buộc:** {names} (nhà cung cấp AI: `{settings.provider}`)\n\n"
+        + (f"**{_hint}**\n\n" if _hint else "")
+        + "Muốn thử giao diện khi chưa có key: đặt `MOCK_LLM = \"true\"`.\n\n"
         "- **Chạy local:** mở file `.env` ở thư mục gốc repo (tạo từ `.env.example` nếu chưa có), "
         "điền giá trị cho biến trên rồi chạy lại `streamlit run web/app.py`.\n"
         "- **Khi deploy:** khai báo biến trên trong **Secrets** (Streamlit Community Cloud) hoặc "

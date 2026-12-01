@@ -1,9 +1,9 @@
 import pytest
 
 import config
-from config import DEFAULTS, INT_VARS, load_settings
+from config import DEFAULT_MODELS, DEFAULTS, INT_VARS, load_settings
 
-ALL_VARS = ["ANTHROPIC_API_KEY", *DEFAULTS]
+ALL_VARS = ["ANTHROPIC_API_KEY", "GEMINI_API_KEY", *DEFAULTS]
 
 
 @pytest.fixture(autouse=True)
@@ -14,7 +14,8 @@ def clean_env(monkeypatch):
 
 def test_defaults_when_env_empty(tmp_path):
     s = load_settings(tmp_path / "missing.env")
-    assert s.model == DEFAULTS["MODEL"]
+    assert s.provider == "gemini"
+    assert s.model == DEFAULT_MODELS["gemini"]
     assert s.app_title == DEFAULTS["APP_TITLE"]
     assert s.effort == DEFAULTS["EFFORT"]
     assert s.feedback_form_url == ""
@@ -25,12 +26,35 @@ def test_defaults_when_env_empty(tmp_path):
     assert s.warnings == ()
 
 
+def test_model_default_follows_provider(tmp_path, monkeypatch):
+    monkeypatch.setenv("PROVIDER", "anthropic")
+    s = load_settings(tmp_path / "none.env")
+    assert s.model == DEFAULT_MODELS["anthropic"]
+    assert s.key_var == "ANTHROPIC_API_KEY"
+
+
+def test_model_of_other_provider_is_replaced(tmp_path, monkeypatch):
+    monkeypatch.setenv("MODEL", "claude-sonnet-5-5")
+    s = load_settings(tmp_path / "none.env")
+    assert s.model == DEFAULT_MODELS["gemini"]
+    assert any("MODEL" in w for w in s.warnings)
+
+
+def test_invalid_provider_falls_back(tmp_path, monkeypatch):
+    monkeypatch.setenv("PROVIDER", "openai")
+    s = load_settings(tmp_path / "none.env")
+    assert s.provider == "gemini"
+    assert any("PROVIDER" in w for w in s.warnings)
+
+
 def test_env_file_is_read(tmp_path):
     env = tmp_path / ".env"
-    env.write_text("ANTHROPIC_API_KEY=sk-ant-file-1234\nMODEL=claude-haiku-5-5\n", encoding="utf-8")
+    env.write_text(
+        "PROVIDER=anthropic\nANTHROPIC_API_KEY=sk-ant-file-1234\nMODEL=claude-haiku-5-5\n", encoding="utf-8"
+    )
     s = load_settings(env)
     assert s.env_file_found is True
-    assert s.anthropic_api_key == "sk-ant-file-1234"
+    assert s.api_key == "sk-ant-file-1234"
     assert s.model == "claude-haiku-5-5"
 
 
@@ -43,7 +67,7 @@ def test_real_env_overrides_env_file(tmp_path, monkeypatch):
     assert s.max_input_chars == 100
 
 
-def test_invalid_int_falls_back_to_default(tmp_path, monkeypatch, caplog):
+def test_invalid_int_falls_back_to_default(tmp_path, monkeypatch):
     monkeypatch.setenv("MAX_INPUT_CHARS", "abc")
     monkeypatch.setenv("MAX_CALLS_PER_SESSION", "-5")
     s = load_settings(tmp_path / "none.env")
@@ -53,39 +77,59 @@ def test_invalid_int_falls_back_to_default(tmp_path, monkeypatch, caplog):
     assert any("MAX_CALLS_PER_SESSION" in w for w in s.warnings)
 
 
-def test_missing_required(tmp_path):
-    s = load_settings(tmp_path / "none.env")
-    assert s.missing_required() == ["ANTHROPIC_API_KEY"]
+def test_missing_required_depends_on_provider(tmp_path, monkeypatch):
+    assert load_settings(tmp_path / "none.env").missing_required() == ["GEMINI_API_KEY"]
+    monkeypatch.setenv("PROVIDER", "anthropic")
+    assert load_settings(tmp_path / "none.env").missing_required() == ["ANTHROPIC_API_KEY"]
 
 
-def test_key_present_and_masked(tmp_path, monkeypatch):
-    monkeypatch.setenv("ANTHROPIC_API_KEY", "sk-ant-api03-SECRETSECRETabcd")
+def test_gemini_key_present_and_masked(tmp_path, monkeypatch):
+    monkeypatch.setenv("GEMINI_API_KEY", "AQ.SECRETSECRETSECRETwxyz")
     s = load_settings(tmp_path / "none.env")
     assert s.missing_required() == []
-    masked = s.masked_key()
-    assert masked == "sk-ant-…abcd"
-    assert "SECRET" not in masked
+    assert s.masked_key() == "AQ.…wxyz"
+    assert "SECRET" not in s.masked_key()
+
+
+def test_anthropic_key_masked(tmp_path, monkeypatch):
+    monkeypatch.setenv("PROVIDER", "anthropic")
+    monkeypatch.setenv("ANTHROPIC_API_KEY", "sk-ant-api03-SECRETSECRETabcd")
+    s = load_settings(tmp_path / "none.env")
+    assert s.masked_key() == "sk-ant-…abcd"
 
 
 def test_key_without_prefix_warns_but_is_kept(tmp_path, monkeypatch):
+    monkeypatch.setenv("PROVIDER", "anthropic")
     monkeypatch.setenv("ANTHROPIC_API_KEY", "not-a-real-key-xyz")
     s = load_settings(tmp_path / "none.env")
     assert s.anthropic_api_key == "not-a-real-key-xyz"
     assert any("sk-ant-" in w for w in s.warnings)
 
 
+def test_hint_when_gemini_key_is_under_anthropic_name(tmp_path, monkeypatch):
+    monkeypatch.setenv("ANTHROPIC_API_KEY", "AQ.ExampleGeminiAuthKey")
+    s = load_settings(tmp_path / "none.env")
+    assert s.missing_required() == ["GEMINI_API_KEY"]
+    assert "GEMINI_API_KEY" in s.missing_key_hint()
+
+
 @pytest.mark.parametrize(
-    "key, expected",
+    "provider, key, expected",
     [
-        ("sk-ant-oat01-something-abcd", "OAuth"),
-        ("AIzaSyExampleExample", "Gemini"),
-        ("AQ.ExampleGeminiAuthKey", "Gemini"),
-        ("sk-proj-exampleexample", "OpenAI"),
-        ("sk-ant-api03-example-abcd", None),
+        ("anthropic", "sk-ant-oat01-something-abcd", "OAuth"),
+        ("anthropic", "AIzaSyExampleExample", "Gemini"),
+        ("anthropic", "AQ.ExampleGeminiAuthKey", "Gemini"),
+        ("anthropic", "sk-proj-exampleexample", "OpenAI"),
+        ("anthropic", "sk-ant-api03-example-abcd", None),
+        ("gemini", "AQ.ExampleGeminiAuthKey", None),
+        ("gemini", "AIzaSyExampleExample", None),
+        ("gemini", "sk-ant-api03-example-abcd", "Anthropic"),
+        ("gemini", "sk-proj-exampleexample", "OpenAI"),
     ],
 )
-def test_key_problem_detects_wrong_kinds(tmp_path, monkeypatch, key, expected):
-    monkeypatch.setenv("ANTHROPIC_API_KEY", key)
+def test_key_problem_detects_wrong_kinds(tmp_path, monkeypatch, provider, key, expected):
+    monkeypatch.setenv("PROVIDER", provider)
+    monkeypatch.setenv("GEMINI_API_KEY" if provider == "gemini" else "ANTHROPIC_API_KEY", key)
     problem = load_settings(tmp_path / "none.env").key_problem()
     if expected is None:
         assert problem is None
@@ -110,7 +154,7 @@ def test_mock_llm_does_not_require_key(tmp_path, monkeypatch):
     assert s.missing_required() == []
 
 
-def test_get_settings_is_cached(monkeypatch):
+def test_get_settings_is_cached():
     config.get_settings.cache_clear()
     try:
         assert config.get_settings() is config.get_settings()

@@ -5,6 +5,9 @@
  */
 
 const API_URL = 'https://api.anthropic.com/v1/messages';
+const GEMINI_URL = 'https://generativelanguage.googleapis.com/v1beta/models/';
+const DEFAULT_MODELS = { gemini: 'gemini-4-hydrogen', anthropic: 'claude-sonnet-5-5' };
+const KEY_VARS = { gemini: 'GEMINI_API_KEY', anthropic: 'ANTHROPIC_API_KEY' };
 const HIGHLIGHT_COLORS = {
   grammar: '#f9d6d5', vocabulary: '#fde9c4', spelling: '#d5e8f9',
   punctuation: '#e3d5f9', word_order: '#d5f9e3', coherence: '#eeeeee'
@@ -12,7 +15,7 @@ const HIGHLIGHT_COLORS = {
 const ERROR_TYPES = Object.keys(HIGHLIGHT_COLORS);
 const LEVELS = ['A1', 'A2', 'B1', 'B2', 'C1'];
 const DEFAULTS = {
-  MODEL: 'claude-sonnet-5-5', EFFORT: 'low', MAX_INPUT_CHARS: 3000,
+  PROVIDER: 'gemini', MODEL: '', EFFORT: 'low', MAX_INPUT_CHARS: 3000,
   MAX_TOKENS_CORRECTION: 4000, MAX_TOKENS_CHAT: 1500
 };
 const NUMERIC_KEYS = ['MAX_INPUT_CHARS', 'MAX_TOKENS_CORRECTION', 'MAX_TOKENS_CHAT'];
@@ -49,24 +52,92 @@ function readConfig_() {
     cfg[k] = (Number.isFinite(n) && n > 0) ? n : DEFAULTS[k];
   });
   cfg.EFFORT = String(cfg.EFFORT || '').trim().toLowerCase();
+  cfg.PROVIDER = String(cfg.PROVIDER || 'gemini').trim().toLowerCase() === 'anthropic' ? 'anthropic' : 'gemini';
+  cfg.MODEL = String(cfg.MODEL || '').trim() || DEFAULT_MODELS[cfg.PROVIDER];
+  if (cfg.MODEL.toLowerCase().indexOf(cfg.PROVIDER === 'gemini' ? 'claude' : 'gemini') === 0) {
+    cfg.MODEL = DEFAULT_MODELS[cfg.PROVIDER];  // model name of the other provider
+  }
+  cfg.KEY_VAR = KEY_VARS[cfg.PROVIDER];
+  cfg.API_KEY = cfg[cfg.KEY_VAR] || '';
   return cfg;
 }
 
 function getConfig_() {
   const cfg = readConfig_();
-  if (!cfg.ANTHROPIC_API_KEY) {
-    throw new Error('Chưa có ANTHROPIC_API_KEY. Điền vào .env rồi chạy: python web/scripts/build_addon.py --push');
+  if (!cfg.API_KEY) {
+    throw new Error('Chưa có ' + cfg.KEY_VAR + '. Điền vào .env rồi chạy: python web/scripts/build_addon.py --push');
   }
   return cfg;
 }
 
 function maskKey_(key) {
   if (!key) return '(chưa đặt)';
-  return (key.indexOf('sk-ant-') === 0 ? 'sk-ant-' : '') + '…' + key.slice(-4);
+  return '…' + key.slice(-4);
 }
 
-function callClaude_(system, messages, maxTokens) {
+/** Provider-neutral call. messages = [{role: 'user'|'assistant', content: string | [{type:'text', text}]}] */
+function callLLM_(system, messages, maxTokens, jsonMode) {
   const cfg = getConfig_();
+  return cfg.PROVIDER === 'gemini'
+    ? callGemini_(cfg, system, messages, maxTokens, jsonMode)
+    : callClaude_(cfg, system, messages, maxTokens);
+}
+
+function textOf_(content) {
+  if (typeof content === 'string') return content;
+  return (content || []).filter(function (b) { return b.type === 'text'; })
+    .map(function (b) { return b.text; }).join('\n\n');
+}
+
+function callGemini_(cfg, system, messages, maxTokens, jsonMode) {
+  const model = cfg.MODEL;
+  const generationConfig = { maxOutputTokens: maxTokens };
+  if (jsonMode) generationConfig.responseMimeType = 'application/json';
+  if (cfg.EFFORT) generationConfig.thinkingConfig = { thinkingLevel: cfg.EFFORT === 'max' ? 'XHIGH' : cfg.EFFORT.toUpperCase() };
+  const payload = {
+    systemInstruction: { parts: [{ text: system }] },
+    contents: messages.map(function (m) {
+      return { role: m.role === 'assistant' ? 'model' : 'user', parts: [{ text: textOf_(m.content) }] };
+    }),
+    generationConfig: generationConfig
+  };
+  let res;
+  try {
+    res = UrlFetchApp.fetch(GEMINI_URL + encodeURIComponent(model) + ':generateContent', {
+      method: 'post',
+      contentType: 'application/json',
+      headers: { 'x-goog-api-key': cfg.API_KEY },
+      payload: JSON.stringify(payload),
+      muteHttpExceptions: true
+    });
+  } catch (err) {
+    console.error('UrlFetch failed: ' + err);
+    throw new Error('Không kết nối được tới Gemini API. Tài khoản Google Workspace có thể đang chặn gọi ra ngoài.');
+  }
+  const code = res.getResponseCode();
+  const raw = res.getContentText();
+  let body = {};
+  try { body = JSON.parse(raw); } catch (err) { body = {}; }
+  if (code !== 200) console.error('Gemini error ' + code + ': ' + raw.slice(0, 500));
+  const message = (body.error && body.error.message) || '';
+  if (code === 401 || /API_KEY_INVALID|API key not valid|API key expired/i.test(raw)) {
+    throw new Error('API key không hợp lệ. Kiểm tra GEMINI_API_KEY trong .env rồi build lại.');
+  }
+  if (code === 403) throw new Error('API key không có quyền dùng Gemini API hoặc model này.');
+  if (code === 404) throw new Error('Không tìm thấy model ' + model + '. Kiểm tra MODEL trong .env.');
+  if (code === 429) throw new Error('Đã hết hạn mức Gemini hoặc gọi quá nhanh. Thử lại sau ít phút.');
+  if (code !== 200) throw new Error('Lỗi Gemini API (' + code + '): ' + message);
+  if (body.promptFeedback && body.promptFeedback.blockReason) throw new Error('AI từ chối xử lý nội dung này.');
+  const candidate = (body.candidates || [])[0] || {};
+  const parts = (candidate.content && candidate.content.parts) || [];
+  const text = parts.filter(function (p) { return p.text && !p.thought; }).map(function (p) { return p.text; }).join('');
+  if (!text && ['SAFETY', 'BLOCKLIST', 'PROHIBITED_CONTENT', 'SPII', 'RECITATION'].indexOf(candidate.finishReason) !== -1) {
+    throw new Error('AI từ chối xử lý nội dung này.');
+  }
+  return text;
+}
+
+function callClaude_(cfg, system, messages, maxTokens) {
   const model = cfg.MODEL;
   const payload = { model: model, max_tokens: maxTokens, system: system, messages: messages };
   if (cfg.EFFORT) payload.output_config = { effort: cfg.EFFORT };
@@ -76,7 +147,7 @@ function callClaude_(system, messages, maxTokens) {
     res = UrlFetchApp.fetch(API_URL, {
       method: 'post',
       contentType: 'application/json',
-      headers: { 'x-api-key': cfg.ANTHROPIC_API_KEY, 'anthropic-version': '2023-06-01' },
+      headers: { 'x-api-key': cfg.API_KEY, 'anthropic-version': '2023-06-01' },
       payload: JSON.stringify(payload),
       muteHttpExceptions: true
     });
@@ -109,10 +180,11 @@ function callClaude_(system, messages, maxTokens) {
 function checkSetup() {
   const ui = DocumentApp.getUi();
   const cfg = readConfig_();
-  const info = '\nModel: ' + cfg.MODEL + '\nKey: ' + maskKey_(cfg.ANTHROPIC_API_KEY);
+  const info = '\nProvider: ' + cfg.PROVIDER + '\nModel: ' + cfg.MODEL +
+    '\nKey (' + cfg.KEY_VAR + '): ' + maskKey_(cfg.API_KEY);
   try {
     const start = Date.now();
-    callClaude_('Reply with OK', [{ role: 'user', content: 'Reply with OK' }], 20);
+    callLLM_('Reply with OK', [{ role: 'user', content: 'Reply with OK' }], 64, false);
     ui.alert('✅ Cấu hình hoạt động', 'Gọi API thành công (' + ((Date.now() - start) / 1000).toFixed(1) + 's).' + info,
       ui.ButtonSet.OK);
   } catch (err) {
@@ -122,7 +194,7 @@ function checkSetup() {
 
 function getSidebarConfig() {
   const cfg = readConfig_();
-  return { maxInputChars: cfg.MAX_INPUT_CHARS, model: cfg.MODEL, hasKey: !!cfg.ANTHROPIC_API_KEY };
+  return { maxInputChars: cfg.MAX_INPUT_CHARS, model: cfg.MODEL, hasKey: !!cfg.API_KEY, keyVar: cfg.KEY_VAR };
 }
 
 // --- Selection ------------------------------------------------------------------------
@@ -221,15 +293,15 @@ function correctSelection(opts) {
   const hintOnly = role === 'student' && !!opts.hintOnly;
   const user = buildUserMessage_(sel.text, opts.task, role, opts.level || 'auto', hintOnly);
 
-  let raw = callClaude_(CORRECTION_SYSTEM_PROMPT, [{ role: 'user', content: user }], cfg.MAX_TOKENS_CORRECTION);
+  let raw = callLLM_(CORRECTION_SYSTEM_PROMPT, [{ role: 'user', content: user }], cfg.MAX_TOKENS_CORRECTION, true);
   let parsed;
   try {
     parsed = parseJson_(raw);
   } catch (err) {
     console.warn('Invalid JSON, retrying: ' + String(raw).slice(0, 200));
-    raw = callClaude_(CORRECTION_SYSTEM_PROMPT,
+    raw = callLLM_(CORRECTION_SYSTEM_PROMPT,
       [{ role: 'user', content: [{ type: 'text', text: user }, { type: 'text', text: JSON_REMINDER }] }],
-      cfg.MAX_TOKENS_CORRECTION);
+      cfg.MAX_TOKENS_CORRECTION, true);
     try {
       parsed = parseJson_(raw);
     } catch (err2) {
@@ -253,7 +325,7 @@ function chat(messages, opts) {
     return { role: m.role, content: (i === recent.length - 1 && m.role === 'user') ? block + m.content : m.content };
   });
   if (last.role !== 'user') throw new Error('Tin nhắn cuối phải là câu hỏi.');
-  return callClaude_(CHAT_SYSTEM_PROMPT, apiMessages, cfg.MAX_TOKENS_CHAT);
+  return callLLM_(CHAT_SYSTEM_PROMPT, apiMessages, cfg.MAX_TOKENS_CHAT, false);
 }
 
 // --- Document interaction -------------------------------------------------------------

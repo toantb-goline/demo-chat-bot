@@ -32,7 +32,7 @@ def use_env(monkeypatch, tmp_path):
     """Patch settings everywhere with the given env values (no real .env is read)."""
 
     def apply(**env):
-        for name in ["ANTHROPIC_API_KEY", *DEFAULTS]:
+        for name in ["ANTHROPIC_API_KEY", "GEMINI_API_KEY", *DEFAULTS]:
             monkeypatch.delenv(name, raising=False)
         for name, value in env.items():
             monkeypatch.setenv(name, value)
@@ -53,7 +53,7 @@ def fake_llm(monkeypatch):
         yield "Câu trả lời "
         yield f"số {len(calls['stream'])}"
 
-    def fake_complete(system, messages, max_tokens, model=None):
+    def fake_complete(system, messages, max_tokens, model=None, **kwargs):
         import json
 
         calls["complete"].append(messages)
@@ -73,20 +73,20 @@ def test_missing_key_shows_vietnamese_error(use_env):
     at = run_app()
     assert not at.exception
     assert len(at.error) == 1
-    assert "ANTHROPIC_API_KEY" in at.error[0].value
+    assert "GEMINI_API_KEY" in at.error[0].value
     assert len(at.chat_input) == 0
 
 
 def test_wrong_key_kind_is_blocked_with_clear_message(use_env, fake_llm):
-    use_env(ANTHROPIC_API_KEY="AIzaSyExampleExample")
+    use_env(GEMINI_API_KEY="sk-ant-api03-example")
     at = run_app()
     assert not at.exception
-    assert "key Gemini" in at.error[0].value
+    assert "key Anthropic" in at.error[0].value
     assert len(at.chat_input) == 0
 
 
 def test_welcome_screen_and_suggestion_prefills(use_env, fake_llm):
-    use_env(ANTHROPIC_API_KEY="sk-ant-test-abcd")
+    use_env(GEMINI_API_KEY="AQ.test-abcd")
     at = run_app()
     assert not at.exception
     assert any("Xin chào" in m.value for m in at.markdown)
@@ -96,7 +96,7 @@ def test_welcome_screen_and_suggestion_prefills(use_env, fake_llm):
 
 
 def test_chat_keeps_context_and_counts_calls(use_env, fake_llm):
-    use_env(ANTHROPIC_API_KEY="sk-ant-test-abcd")
+    use_env(GEMINI_API_KEY="AQ.test-abcd")
     at = run_app()
     at.chat_input[0].set_value("Present perfect là gì?").run()
     at.chat_input[0].set_value("Cho ví dụ nữa").run()
@@ -111,7 +111,7 @@ def test_chat_keeps_context_and_counts_calls(use_env, fake_llm):
 
 
 def test_correction_flow_renders_card(use_env, fake_llm):
-    use_env(ANTHROPIC_API_KEY="sk-ant-test-abcd")
+    use_env(GEMINI_API_KEY="AQ.test-abcd")
     at = AppTest.from_file(APP, default_timeout=30)
     at.session_state["mode"] = "correct"
     at.run()
@@ -126,7 +126,7 @@ def test_correction_flow_renders_card(use_env, fake_llm):
 
 
 def test_correction_text_too_long_is_blocked(use_env, fake_llm):
-    use_env(ANTHROPIC_API_KEY="sk-ant-test-abcd", MAX_INPUT_CHARS="20")
+    use_env(GEMINI_API_KEY="AQ.test-abcd", MAX_INPUT_CHARS="20")
     at = AppTest.from_file(APP, default_timeout=30)
     at.session_state["mode"] = "correct"
     at.run()
@@ -136,7 +136,7 @@ def test_correction_text_too_long_is_blocked(use_env, fake_llm):
 
 
 def test_call_limit_blocks_third_message(use_env, fake_llm):
-    use_env(ANTHROPIC_API_KEY="sk-ant-test-abcd", MAX_CALLS_PER_SESSION="2")
+    use_env(GEMINI_API_KEY="AQ.test-abcd", MAX_CALLS_PER_SESSION="2")
     at = run_app()
     at.chat_input[0].set_value("Câu 1").run()
     at.chat_input[0].set_value("Câu 2").run()
@@ -151,7 +151,7 @@ def test_call_limit_blocks_third_message(use_env, fake_llm):
 
 
 def test_new_chat_and_switch_back(use_env, fake_llm):
-    use_env(ANTHROPIC_API_KEY="sk-ant-test-abcd")
+    use_env(GEMINI_API_KEY="AQ.test-abcd")
     at = run_app()
     at.chat_input[0].set_value("Chat thứ nhất").run()
     first_id = at.session_state["active_chat_id"]
@@ -169,7 +169,7 @@ def test_new_chat_and_switch_back(use_env, fake_llm):
 def test_image_not_resent_in_later_turns(use_env, fake_llm):
     from attachments import Attachment
 
-    use_env(ANTHROPIC_API_KEY="sk-ant-test-abcd")
+    use_env(GEMINI_API_KEY="AQ.test-abcd")
     image = Attachment(name="photo.jpg", kind="image", size_bytes=10, media_type="image/jpeg", data_b64="QUJD")
     at = AppTest.from_file(APP, default_timeout=30)
     at.session_state["chats"] = {
@@ -214,7 +214,7 @@ def chat_text(at) -> str:
 
 
 def test_llm_error_is_shown_without_traceback(use_env, monkeypatch):
-    use_env(ANTHROPIC_API_KEY="sk-ant-test-abcd")
+    use_env(GEMINI_API_KEY="AQ.test-abcd")
 
     def failing_stream(*args, **kwargs):
         raise llm_client.LLMError("API key không hợp lệ. Kiểm tra biến `ANTHROPIC_API_KEY`.")

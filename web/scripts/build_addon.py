@@ -41,7 +41,9 @@ def build_prompt_js() -> str:
 
 def build_config_js(settings) -> str:
     values = {
-        "ANTHROPIC_API_KEY": settings.anthropic_api_key,
+        "PROVIDER": settings.provider,
+        "GEMINI_API_KEY": settings.gemini_api_key if settings.provider == "gemini" else "",
+        "ANTHROPIC_API_KEY": settings.anthropic_api_key if settings.provider == "anthropic" else "",
         "MODEL": settings.model,
         "EFFORT": settings.effort,
         "MAX_INPUT_CHARS": settings.max_input_chars,
@@ -78,8 +80,8 @@ def main() -> int:
     args = parser.parse_args()
 
     settings = get_settings()
-    if not settings.anthropic_api_key:  # the add-on has no mock mode
-        print("❌ Thiếu ANTHROPIC_API_KEY. Điền vào file .env ở thư mục gốc rồi chạy lại.")
+    if not settings.api_key:  # the add-on has no mock mode
+        print(f"❌ Thiếu {settings.key_var}. Điền vào file .env ở thư mục gốc rồi chạy lại.")
         return 1
     if settings.key_problem():
         print("❌ " + settings.key_problem().replace("`", ""))
@@ -92,7 +94,7 @@ def main() -> int:
 
     print(f"✅ Đã sinh {prompt_path.relative_to(ROOT_DIR)}")
     print(f"✅ Đã sinh {config_path.relative_to(ROOT_DIR)} (không commit file này)")
-    print(f"   Key: {settings.masked_key()} · Model: {settings.model} · Effort: {settings.effort or '(không gửi)'}")
+    print(f"   Provider: {settings.provider} · Key: {settings.masked_key()} · Model: {settings.model} · Effort: {settings.effort or '(không gửi)'}")
 
     return push() if args.push else 0
 

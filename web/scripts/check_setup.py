@@ -36,7 +36,7 @@ def main() -> int:
 
     # 2. Dependencies
     missing = []
-    for module in ["streamlit", "anthropic", "dotenv", "PIL", "pypdf", "docx"]:
+    for module in ["streamlit", "google.genai", "anthropic", "dotenv", "PIL", "pypdf", "docx"]:
         try:
             importlib.import_module(module)
         except ImportError:
@@ -65,9 +65,11 @@ def main() -> int:
         report(WARN, "MOCK_LLM=true: web app trả lời bằng nội dung mẫu, không gọi API. Tắt khi demo thật.")
     if settings.key_problem():
         report(FAIL, settings.key_problem().replace("`", ""))
-    elif settings.anthropic_api_key:
-        report(OK, f"ANTHROPIC_API_KEY = {settings.masked_key()}")
-    report(OK, f"MODEL = {settings.model}, EFFORT = {settings.effort or '(không gửi)'}")
+    elif settings.api_key:
+        report(OK, f"{settings.key_var} = {settings.masked_key()}")
+    if settings.missing_key_hint():
+        report(WARN, settings.missing_key_hint().replace("`", ""))
+    report(OK, f"PROVIDER = {settings.provider}, MODEL = {settings.model}, EFFORT = {settings.effort or '(không gửi)'}")
     print(
         "   Giới hạn: "
         f"MAX_INPUT_CHARS={settings.max_input_chars}, MAX_CALLS_PER_SESSION={settings.max_calls_per_session}, "
@@ -86,9 +88,9 @@ def main() -> int:
             report(FAIL, f"Prompt {path} không tồn tại hoặc rỗng.")
 
     # 6. Real API call
-    if not settings.anthropic_api_key:
+    if not settings.api_key:
         status = WARN if settings.mock_llm else FAIL
-        report(status, "Bỏ qua gọi thử API vì thiếu ANTHROPIC_API_KEY.")
+        report(status, f"Bỏ qua gọi thử API vì thiếu {settings.key_var}.")
     elif settings.key_problem():
         report(FAIL, "Bỏ qua gọi thử API vì key không đúng loại.")
     else:
@@ -96,7 +98,7 @@ def main() -> int:
 
         start = time.perf_counter()
         try:
-            reply = complete("Reply with OK", [{"role": "user", "content": "Reply with OK"}], max_tokens=20)
+            reply = complete("Reply with OK", [{"role": "user", "content": "Reply with OK"}], max_tokens=64)
         except LLMError as exc:
             report(FAIL, f"Gọi API thất bại: {exc.message_vi}")
         else:

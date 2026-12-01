@@ -52,8 +52,14 @@ LOG_LEVELS = ["DEBUG", "INFO", "WARNING", "ERROR", "CRITICAL"]
 REQUIRED_VARS = ["ANTHROPIC_API_KEY"]
 
 # Defaults for optional variables (string values, parsed below).
+PROVIDERS = ["gemini", "anthropic"]
+DEFAULT_MODELS = {"gemini": "gemini-4-hydrogen", "anthropic": "claude-sonnet-5-5"}
+KEY_VARS = {"gemini": "GEMINI_API_KEY", "anthropic": "ANTHROPIC_API_KEY"}
+GEMINI_KEY_PREFIXES = ("AIza", "AQ.")  # classic Google API key / auth key (default since 2026-05)
+
 DEFAULTS: dict[str, str] = {
-    "MODEL": "claude-sonnet-5-5",
+    "PROVIDER": "gemini",
+    "MODEL": "",  # empty = DEFAULT_MODELS[PROVIDER]
     "EFFORT": "low",
     "APP_TITLE": "Gia sư tiếng Anh AI (Demo)",
     "MAX_INPUT_CHARS": "3000",
@@ -88,9 +94,11 @@ INT_VARS = [
 
 @dataclass(frozen=True)
 class Settings:
+    provider: str  # "gemini" | "anthropic"
+    gemini_api_key: str
     anthropic_api_key: str
     model: str
-    effort: str  # empty string = do not send output_config.effort
+    effort: str  # empty string = do not send effort / thinking level
     app_title: str
     max_input_chars: int
     max_calls_per_session: int
@@ -108,38 +116,62 @@ class Settings:
     env_file_found: bool = False
     warnings: tuple[str, ...] = field(default_factory=tuple)
 
+    @property
+    def key_var(self) -> str:
+        """Name of the env variable holding the key for the active provider."""
+        return KEY_VARS[self.provider]
+
+    @property
+    def api_key(self) -> str:
+        return self.gemini_api_key if self.provider == "gemini" else self.anthropic_api_key
+
     def missing_required(self) -> list[str]:
         """Variables the web app cannot run without. MOCK_LLM=true needs no key."""
-        missing = []
-        if not self.anthropic_api_key and not self.mock_llm:
-            missing.append("ANTHROPIC_API_KEY")
-        return missing
+        if not self.api_key and not self.mock_llm:
+            return [self.key_var]
+        return []
 
     def masked_key(self) -> str:
-        """Return the API key with only the last 4 characters visible."""
-        key = self.anthropic_api_key
+        """Return the active API key with only the last 4 characters visible."""
+        key = self.api_key
         if not key:
             return "(chưa đặt)"
         if len(key) <= 12:
             return "…" + key[-2:]
-        prefix = "sk-ant-" if key.startswith("sk-ant-") else ""
+        prefix = next((p for p in ("sk-ant-", *GEMINI_KEY_PREFIXES) if key.startswith(p)), "")
         return f"{prefix}…{key[-4:]}"
 
+    def missing_key_hint(self) -> str | None:
+        """Hint when the key was put under the other provider's variable name."""
+        if self.provider == "gemini" and self.anthropic_api_key.startswith(GEMINI_KEY_PREFIXES):
+            return "Key Gemini đang nằm ở biến `ANTHROPIC_API_KEY`. Đổi tên biến thành `GEMINI_API_KEY`."
+        if self.provider == "anthropic" and self.gemini_api_key.startswith("sk-ant-api"):
+            return "Key Anthropic đang nằm ở biến `GEMINI_API_KEY`. Đổi tên biến thành `ANTHROPIC_API_KEY`."
+        return None
+
     def key_problem(self) -> str | None:
-        """Vietnamese message when the key is clearly not an Anthropic API key, else None."""
-        key = self.anthropic_api_key
-        console = "Tạo API key trên Anthropic Console (console.anthropic.com), key bắt đầu bằng `sk-ant-api`."
+        """Vietnamese message when the key clearly belongs to another service, else None."""
+        key = self.api_key
+        var = f"`{self.key_var}`"
         if not key or self.mock_llm:
             return None
+        if self.provider == "gemini":
+            studio = "Tạo key tại https://aistudio.google.com/apikey."
+            if key.startswith("sk-ant-"):
+                return f"{var} đang là key Anthropic. Dùng `PROVIDER=anthropic` và biến `ANTHROPIC_API_KEY`, hoặc {studio}"
+            if key.startswith("sk-"):
+                return f"{var} đang là key OpenAI, app không hỗ trợ. {studio}"
+            return None
+        console = "Tạo API key trên Anthropic Console (console.anthropic.com), key bắt đầu bằng `sk-ant-api`."
         if key.startswith("sk-ant-oat"):
             return (
-                "`ANTHROPIC_API_KEY` đang là OAuth token của gói Claude (`claude setup-token`). "
+                f"{var} đang là OAuth token của gói Claude (`claude setup-token`). "
                 "Token này không dùng được cho app phục vụ người khác. " + console
             )
-        if key.startswith(("AIza", "AQ.")):  # Google API key / newer Gemini auth key
-            return "`ANTHROPIC_API_KEY` đang là key Gemini (Google). App chỉ dùng key Anthropic. " + console
+        if key.startswith(GEMINI_KEY_PREFIXES):
+            return f"{var} đang là key Gemini. Dùng `PROVIDER=gemini` và biến `GEMINI_API_KEY`, hoặc " + console
         if key.startswith("sk-") and not key.startswith("sk-ant-"):
-            return "`ANTHROPIC_API_KEY` đang là key OpenAI. App chỉ dùng key Anthropic. " + console
+            return f"{var} đang là key OpenAI, app không hỗ trợ. " + console
         return None
 
     @property
@@ -204,8 +236,14 @@ def load_settings(env_file: Path | None = ENV_FILE) -> Settings:
             return default
         return value
 
-    api_key = (_lookup("ANTHROPIC_API_KEY", file_values) or "").strip()
-    if api_key and not api_key.startswith(("sk-ant-", "sk-", "AIza", "AQ.")):  # known wrong kinds: key_problem()
+    provider = text("PROVIDER").lower()
+    if provider not in PROVIDERS:
+        warnings.append(f"PROVIDER={provider!r} không hợp lệ (chọn {', '.join(PROVIDERS)}), dùng {DEFAULTS['PROVIDER']}.")
+        provider = DEFAULTS["PROVIDER"]
+
+    anthropic_key = (_lookup("ANTHROPIC_API_KEY", file_values) or "").strip()
+    gemini_key = (_lookup("GEMINI_API_KEY", file_values) or "").strip()
+    if provider == "anthropic" and anthropic_key and not anthropic_key.startswith(("sk-", *GEMINI_KEY_PREFIXES)):
         warnings.append("ANTHROPIC_API_KEY không bắt đầu bằng 'sk-ant-'. Kiểm tra lại key.")
 
     # EFFORT: an explicitly empty value means "do not send effort".
@@ -221,6 +259,14 @@ def load_settings(env_file: Path | None = ENV_FILE) -> Settings:
             )
             effort = DEFAULTS["EFFORT"]
 
+    model = text("MODEL") or DEFAULT_MODELS[provider]
+    other_prefix = "claude" if provider == "gemini" else "gemini"
+    if model.lower().startswith(other_prefix):
+        warnings.append(
+            f"MODEL={model!r} không thuộc nhà cung cấp {provider}, dùng mặc định {DEFAULT_MODELS[provider]}."
+        )
+        model = DEFAULT_MODELS[provider]
+
     log_level = text("LOG_LEVEL").upper()
     if log_level not in LOG_LEVELS:
         warnings.append(f"LOG_LEVEL={log_level!r} không hợp lệ, dùng INFO.")
@@ -229,8 +275,10 @@ def load_settings(env_file: Path | None = ENV_FILE) -> Settings:
     ints = {name: integer(name) for name in INT_VARS}
 
     return Settings(
-        anthropic_api_key=api_key,
-        model=text("MODEL"),
+        provider=provider,
+        gemini_api_key=gemini_key,
+        anthropic_api_key=anthropic_key,
+        model=model,
         effort=effort,
         app_title=text("APP_TITLE"),
         max_input_chars=ints["MAX_INPUT_CHARS"],
