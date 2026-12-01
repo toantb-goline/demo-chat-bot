@@ -1,0 +1,289 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <base target="_top">
+  <meta charset="utf-8">
+  <link rel="stylesheet" href="https://ssl.gstatic.com/docs/script/css/add-ons1.css">
+  <style>
+    body { padding: 12px; font-size: 13px; }
+    .row { margin-bottom: 8px; }
+    .row label { display: block; font-weight: bold; margin-bottom: 2px; }
+    select, input[type=text], textarea { width: 100%; box-sizing: border-box; }
+    .hidden { display: none !important; }
+    .notice { background: #fef7e0; border-radius: 4px; padding: 6px 8px; margin: 8px 0; }
+    .error { background: #fce8e6; color: #a50e0e; border-radius: 4px; padding: 6px 8px; margin: 8px 0; }
+    .card { border: 1px solid #dadce0; border-left: 4px solid #ccc; border-radius: 4px; padding: 6px 8px; margin: 6px 0; }
+    .tag { display: inline-block; font-size: 11px; font-weight: bold; padding: 1px 6px; border-radius: 8px; color: #202124; }
+    .change { margin: 4px 0; }
+    .change del { color: #c0392b; }
+    .change ins { color: #1e8449; text-decoration: none; font-weight: bold; }
+    .muted { color: #5f6368; font-size: 12px; }
+    .actions button { margin: 4px 4px 0 0; }
+    .section { margin-top: 14px; }
+    .section h3 { font-size: 13px; margin: 0 0 4px; }
+    table.scores { width: 100%; border-collapse: collapse; }
+    table.scores td { padding: 2px 4px; border-bottom: 1px solid #eee; }
+    textarea.comment { height: 110px; }
+    .chat-msg { padding: 4px 6px; margin: 4px 0; border-radius: 4px; white-space: pre-wrap; }
+    .chat-user { background: #e8f0fe; }
+    .chat-bot { background: #f1f3f4; }
+  </style>
+</head>
+<body>
+  <div class="row">
+    <label for="role">Vai trò</label>
+    <select id="role">
+      <option value="student">Học sinh</option>
+      <option value="teacher">Giáo viên</option>
+    </select>
+  </div>
+  <div class="row">
+    <label for="level">Trình độ</label>
+    <select id="level">
+      <option value="auto">Tự nhận diện</option>
+      <option>A1</option><option>A2</option><option>B1</option><option>B2</option><option>C1</option>
+    </select>
+  </div>
+  <div class="row" id="hintRow">
+    <input type="checkbox" id="hintOnly"> <label for="hintOnly" style="display:inline">Chỉ gợi ý (không đưa đáp án)</label>
+  </div>
+  <div class="row">
+    <label for="task">Đề bài (tùy chọn)</label>
+    <input type="text" id="task" placeholder="VD: Write about your hobby">
+  </div>
+  <button class="action" id="correctBtn">Sửa đoạn đã chọn</button>
+  <div class="muted">Không bôi đen thì sửa cả tài liệu (tối đa <span id="maxChars">3000</span> ký tự).</div>
+  <div id="status" class="muted"></div>
+  <div id="message"></div>
+  <div id="result"></div>
+
+  <div class="section">
+    <h3>💬 Hỏi gia sư</h3>
+    <div id="chatLog"></div>
+    <textarea id="chatInput" rows="2" placeholder="VD: Khi nào dùng present perfect?"></textarea>
+    <button id="chatBtn">Gửi</button>
+  </div>
+
+<script>
+  var COLORS = { grammar: '#f9d6d5', vocabulary: '#fde9c4', spelling: '#d5e8f9',
+                 punctuation: '#e3d5f9', word_order: '#d5f9e3', coherence: '#eeeeee' };
+  var LABELS = { grammar: 'Ngữ pháp', vocabulary: 'Từ vựng', spelling: 'Chính tả',
+                 punctuation: 'Dấu câu', word_order: 'Trật tự từ', coherence: 'Mạch lạc' };
+  var SCORE_LABELS = { grammar: 'Ngữ pháp', vocabulary: 'Từ vựng', coherence: 'Mạch lạc', task_achievement: 'Hoàn thành yêu cầu' };
+  var lastErrors = [];
+  var chatHistory = [];
+
+  function $(id) { return document.getElementById(id); }
+
+  function el(tag, attrs, text) {
+    var node = document.createElement(tag);
+    if (attrs) Object.keys(attrs).forEach(function (k) {
+      if (k === 'className') node.className = attrs[k];
+      else if (k === 'style') node.setAttribute('style', attrs[k]);
+      else node.setAttribute(k, attrs[k]);
+    });
+    if (text !== undefined && text !== null) node.textContent = String(text);
+    return node;
+  }
+
+  function showMessage(text, isError) {
+    var box = $('message');
+    box.textContent = '';
+    if (text) box.appendChild(el('div', { className: isError ? 'error' : 'notice' }, text));
+  }
+
+  function setBusy(busy, label) {
+    $('correctBtn').disabled = busy;
+    $('status').textContent = busy ? (label || 'Đang xử lý...') : '';
+  }
+
+  function run(fnName, args, onSuccess, busyLabel) {
+    setBusy(true, busyLabel);
+    var runner = google.script.run
+      .withSuccessHandler(function (res) { setBusy(false); onSuccess(res); })
+      .withFailureHandler(function (err) { setBusy(false); showMessage(err.message || String(err), true); });
+    runner[fnName].apply(runner, args);
+  }
+
+  function updateHintVisibility() {
+    $('hintRow').classList.toggle('hidden', $('role').value === 'teacher');
+  }
+
+  function section(title) {
+    var s = el('div', { className: 'section' });
+    s.appendChild(el('h3', null, title));
+    return s;
+  }
+
+  function errorCard(err, hintOnly) {
+    var color = COLORS[err.type] || COLORS.grammar;
+    var card = el('div', { className: 'card', style: 'border-left-color:' + color });
+    card.appendChild(el('span', { className: 'tag', style: 'background:' + color }, LABELS[err.type] || err.type));
+    var change = el('div', { className: 'change' });
+    if (hintOnly) {
+      change.appendChild(el('span', null, '“' + err.original + '”'));
+    } else {
+      change.appendChild(el('del', null, err.original));
+      change.appendChild(document.createTextNode(' → '));
+      change.appendChild(el('ins', null, err.correction || ''));
+    }
+    card.appendChild(change);
+    if (hintOnly) {
+      card.appendChild(el('div', null, '💡 ' + err.hint_vi));
+    } else {
+      if (err.explanation_vi) card.appendChild(el('div', null, err.explanation_vi));
+      if (err.example) card.appendChild(el('div', { className: 'muted' }, 'Ví dụ: ' + err.example));
+    }
+    var actions = el('div', { className: 'actions' });
+    var findBtn = el('button', null, 'Tìm');
+    findBtn.onclick = function () {
+      run('highlightError', [err.original, err.type], function (ok) {
+        showMessage(ok ? '' : 'Không tìm thấy “' + err.original + '”, hãy sửa tay.', !ok);
+      }, 'Đang tìm...');
+    };
+    actions.appendChild(findBtn);
+    if (!hintOnly && typeof err.correction === 'string') {
+      var applyBtn = el('button', { className: 'blue' }, 'Áp dụng');
+      applyBtn.onclick = function () {
+        run('applyCorrection', [err.original, err.correction], function (ok) {
+          if (ok) { applyBtn.disabled = true; applyBtn.textContent = 'Đã áp dụng'; showMessage(''); }
+          else showMessage('Không tìm thấy “' + err.original + '”, hãy sửa tay.', true);
+        }, 'Đang áp dụng...');
+      };
+      actions.appendChild(applyBtn);
+    }
+    card.appendChild(actions);
+    return card;
+  }
+
+  function renderResult(res) {
+    var r = res.result;
+    var box = $('result');
+    box.textContent = '';
+    lastErrors = r.errors;
+    var notes = [];
+    if (res.truncated) notes.push('Văn bản dài hơn ' + $('maxChars').textContent + ' ký tự, chỉ sửa phần đầu.');
+    if (!res.fromSelection) notes.push('Không có vùng chọn: đã sửa toàn bộ tài liệu.');
+    showMessage(notes.join(' '), false);
+
+    var errSec = section('🔎 Lỗi (' + r.errors.length + ')');
+    if (!r.errors.length) errSec.appendChild(el('div', null, 'Không phát hiện lỗi. 🎉'));
+    r.errors.forEach(function (e) { errSec.appendChild(errorCard(e, res.hintOnly)); });
+    if (r.errors.length) {
+      var bulk = el('div', { className: 'actions' });
+      var hlAll = el('button', null, 'Tô màu tất cả');
+      hlAll.onclick = function () {
+        run('highlightAll', [lastErrors], function (n) { showMessage('Đã tô ' + n + '/' + lastErrors.length + ' lỗi.', false); });
+      };
+      var clr = el('button', null, 'Xóa tô màu');
+      clr.onclick = function () { run('clearHighlights', [lastErrors], function () { showMessage('', false); }); };
+      bulk.appendChild(hlAll);
+      bulk.appendChild(clr);
+      errSec.appendChild(bulk);
+    }
+    box.appendChild(errSec);
+
+    if (r.suggestions.length) {
+      var sug = section('🌱 Gợi ý nâng cấp');
+      r.suggestions.forEach(function (s) {
+        var item = el('div', { className: 'card' });
+        if (!res.hintOnly && s.improved) {
+          var ch = el('div', { className: 'change' });
+          ch.appendChild(el('span', { className: 'muted' }, s.original));
+          ch.appendChild(document.createTextNode(' → '));
+          ch.appendChild(el('ins', null, s.improved));
+          item.appendChild(ch);
+        }
+        item.appendChild(el('div', null, s.reason_vi));
+        sug.appendChild(item);
+      });
+      box.appendChild(sug);
+    }
+
+    var fb = section('💬 Nhận xét chung');
+    fb.appendChild(el('div', null, r.overall_feedback_vi));
+    if (r.estimated_level) fb.appendChild(el('div', { className: 'muted' }, 'Trình độ ước tính: ' + r.estimated_level));
+    box.appendChild(fb);
+
+    if (r.teacher) {
+      var t = section('🧑‍🏫 Điểm theo tiêu chí (thang 10)');
+      var table = el('table', { className: 'scores' });
+      Object.keys(SCORE_LABELS).forEach(function (k) {
+        var tr = el('tr');
+        tr.appendChild(el('td', null, SCORE_LABELS[k]));
+        tr.appendChild(el('td', null, r.teacher.scores[k]));
+        table.appendChild(tr);
+      });
+      t.appendChild(table);
+      t.appendChild(el('h3', { style: 'margin-top:8px' }, 'Nhận xét gửi học sinh'));
+      var area = el('textarea', { className: 'comment' });
+      area.value = r.teacher.comment_for_student_vi;
+      t.appendChild(area);
+      var acts = el('div', { className: 'actions' });
+      var copyBtn = el('button', null, 'Copy');
+      copyBtn.onclick = function () {
+        area.select();
+        var ok = false;
+        try { ok = document.execCommand('copy'); } catch (e) { ok = false; }
+        showMessage(ok ? 'Đã copy nhận xét.' : 'Hãy nhấn Ctrl+C để copy.', false);
+      };
+      var insertBtn = el('button', { className: 'blue' }, 'Chèn vào tài liệu');
+      insertBtn.onclick = function () {
+        run('insertFeedback', [area.value], function () { showMessage('Đã chèn nhận xét vào cuối tài liệu.', false); });
+      };
+      acts.appendChild(copyBtn);
+      acts.appendChild(insertBtn);
+      t.appendChild(acts);
+      box.appendChild(t);
+    }
+  }
+
+  function correct() {
+    showMessage('');
+    $('result').textContent = '';
+    var opts = { role: $('role').value, level: $('level').value,
+                 hintOnly: $('hintOnly').checked, task: $('task').value.trim() };
+    run('correctSelection', [opts], renderResult, 'Đang chấm bài... (có thể mất 20–40 giây)');
+  }
+
+  function renderChat() {
+    var log = $('chatLog');
+    log.textContent = '';
+    chatHistory.forEach(function (m) {
+      log.appendChild(el('div', { className: 'chat-msg ' + (m.role === 'user' ? 'chat-user' : 'chat-bot') }, m.content));
+    });
+  }
+
+  function sendChat() {
+    var q = $('chatInput').value.trim();
+    if (!q) return;
+    chatHistory.push({ role: 'user', content: q });
+    $('chatInput').value = '';
+    renderChat();
+    $('chatBtn').disabled = true;
+    google.script.run
+      .withSuccessHandler(function (answer) {
+        $('chatBtn').disabled = false;
+        chatHistory.push({ role: 'assistant', content: answer || '(trống)' });
+        renderChat();
+      })
+      .withFailureHandler(function (err) {
+        $('chatBtn').disabled = false;
+        chatHistory.pop();
+        renderChat();
+        showMessage(err.message || String(err), true);
+      })
+      .chat(chatHistory, { role: $('role').value, level: $('level').value });
+  }
+
+  $('role').onchange = updateHintVisibility;
+  $('correctBtn').onclick = correct;
+  $('chatBtn').onclick = sendChat;
+  updateHintVisibility();
+  google.script.run.withSuccessHandler(function (cfg) {
+    $('maxChars').textContent = cfg.maxInputChars;
+    if (!cfg.hasKey) showMessage('Chưa có ANTHROPIC_API_KEY. Điền .env rồi chạy: python web/scripts/build_addon.py --push', true);
+  }).getSidebarConfig();
+</script>
+</body>
+</html>

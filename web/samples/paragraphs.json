@@ -1,0 +1,146 @@
+[
+  {
+    "id": "s01",
+    "level": "A2",
+    "task": "Write about your favourite hobby.",
+    "text": "My favourite hobby is play football. I play it with my friend every weekends. Football make me feel happy and healthy. Last week, my team win a match and we was very excited.",
+    "expected_errors": ["play football", "every weekends", "Football make", "win a match", "we was"],
+    "notes": "Verb forms, plural after every, subject-verb agreement, past tense"
+  },
+  {
+    "id": "s02",
+    "level": "A2",
+    "task": "Describe your house.",
+    "text": "I live in small house in Hanoi. My house have three room. In the evening, I often open the light and do my homework. I very like my bedroom because it is beautiful.",
+    "expected_errors": ["in small house", "have three room", "open the light", "I very like"],
+    "notes": "Article, plural, direct translation, adverb position"
+  },
+  {
+    "id": "s03",
+    "level": "B1",
+    "task": "Should students wear uniforms? Give your opinion.",
+    "text": "In my opinion, students should wear uniform. Firstly, uniform help students looks more neat. Secondly, it save money for parents because they don't need buy many clothes. However, some students thinks uniforms is boring.",
+    "expected_errors": ["wear uniform", "uniform help", "looks more neat", "it save", "don't need buy", "students thinks", "uniforms is"],
+    "notes": "Agreement, bare infinitive after help, need to"
+  },
+  {
+    "id": "s04",
+    "level": "B1",
+    "task": "Write about a memorable trip.",
+    "text": "Last summer, my family and I went to Da Nang. We stayed in a hotel near the beach for four days. The weather was sunny, and the seafood was delicious. I will never forget that trip.",
+    "expected_errors": [],
+    "notes": "CORRECT TEXT — model must not report errors (may give suggestions)"
+  },
+  {
+    "id": "s05",
+    "level": "B2",
+    "task": "Discuss the advantages and disadvantages of online learning.",
+    "text": "Online learning has become increasingly popular in recent years. It allows students to study at their own pace and access materials from anywhere. Nevertheless, it requires a high level of self-discipline, which many teenagers lack.",
+    "expected_errors": [],
+    "notes": "CORRECT TEXT at B2 — tests false positives on more advanced writing"
+  },
+  {
+    "id": "s06",
+    "level": "A2",
+    "task": "Describe a member of your family.",
+    "text": "My sister very beautiful. She is student at Nguyen Du School. She want to become a doctor in future because she likes helping people.",
+    "expected_errors": ["My sister very beautiful", "is student", "She want", "in future"],
+    "notes": "Missing 'to be', missing article, subject-verb agreement, 'in the future'"
+  },
+  {
+    "id": "s07",
+    "level": "A2",
+    "task": "Introduce yourself.",
+    "text": "I was born on 2010. I live at Da Lat city with my grandparents. Every morning I go to school by foot. I am good in math but I am not good at English.",
+    "expected_errors": ["born on 2010", "live at Da Lat", "by foot", "good in math"],
+    "notes": "Prepositions of time and place, fixed expressions"
+  },
+  {
+    "id": "s08",
+    "level": "B1",
+    "task": "Write about something you bought recently.",
+    "text": "Yesterday I bought a leather black beautiful bag at the market. My mother said it was very expensive, but I think it is worth. I also learned many knowledges about bargaining from the seller.",
+    "expected_errors": ["leather black beautiful bag", "it is worth", "many knowledges"],
+    "notes": "Adjective order, 'worth it', uncountable noun"
+  },
+  {
+    "id": "s09",
+    "level": "A2",
+    "task": "Describe your school.",
+    "text": "my school is in ho chi minh city it is very big. there are many trees in the schoolyard, and students often play football there.",
+    "expected_errors": ["my school", "ho chi minh city", "city it is", "there are many"],
+    "notes": "Capitalisation, run-on sentence"
+  },
+  {
+    "id": "s10",
+    "level": "A2",
+    "task": "Describe your class.",
+    "text": "There are many student in my class. We have two English teacher. I have a lot of homeworks every day and I always need more informations about the exams.",
+    "expected_errors": ["many student", "two English teacher", "homeworks", "informations"],
+    "notes": "Plural nouns, uncountable nouns"
+  },
+  {
+    "id": "s11",
+    "level": "B1",
+    "task": "Write about changes in your life.",
+    "text": "I have visited Ha Long Bay last year. When I was a child, I am living in the countryside with my grandparents. Since 2020, my father works in Hanoi, so we only see him at weekends.",
+    "expected_errors": ["have visited", "I am living", "my father works"],
+    "notes": "Present perfect vs past simple, past continuous, present perfect with since"
+  },
+  {
+    "id": "s12",
+    "level": "B2",
+    "task": "Describe a local festival.",
+    "text": "Despite of the heavy rain, the festival attracted thousands of visitors. The organisers, who had prepared for months, was delighted with the result. It is the first time I attend such a lively event.",
+    "expected_errors": ["Despite of", "was delighted", "I attend"],
+    "notes": "Despite + noun, agreement across a relative clause, 'It is the first time I have attended'"
+  },
+  {
+    "id": "s13",
+    "level": "A2",
+    "task": "Write about your daily life.",
+    "text": "I have 15 years old. Tomorrow I will go to play at my friend's house. My mother cooks very delicious. Please close the light when you go out of the room.",
+    "expected_errors": ["I have 15 years old", "go to play", "cooks very delicious", "close the light"],
+    "notes": "Direct translation from Vietnamese, adjective vs adverb"
+  },
+  {
+    "id": "s14",
+    "level": "B1",
+    "task": "Why do you like reading?",
+    "text": "I like reading books. Reading books helps me learn new words. Because I have more free time in summer. I read a lot of books in July and August.",
+    "expected_errors": ["Because I have more free time in summer"],
+    "notes": "Sentence fragment, linking ideas"
+  },
+  {
+    "id": "s15",
+    "level": "A2",
+    "task": "Introduce yourself.",
+    "text": "My name is Lan. I am thirteen years old. I live with my parents and my younger brother in a small town. On Sundays, we often visit my grandparents.",
+    "expected_errors": [],
+    "notes": "CORRECT TEXT at A2 — must not invent errors in simple writing"
+  },
+  {
+    "id": "s16",
+    "level": "B1",
+    "task": "What job do you want to do in the future?",
+    "text": "The life in the city is busy. I want to be an engineer because I like the science. My father is a engineer too, and he works at an university in Hanoi.",
+    "expected_errors": ["The life", "the science", "a engineer", "an university"],
+    "notes": "Articles: generic nouns, a/an by sound"
+  },
+  {
+    "id": "s17",
+    "level": "B2",
+    "task": "Does social media bring people closer together?",
+    "text": "Many people believe that social media brings people closer together. However, spending too much time online can make teenagers feel lonely and anxious. In my view, students should use social media wisely and balance it with real-life activities.",
+    "expected_errors": [],
+    "notes": "CORRECT TEXT at B2 — opinion essay"
+  },
+  {
+    "id": "s18",
+    "level": "A2",
+    "task": "Write about your best friend.",
+    "text": "My best friend name is Nam. He don't like vegetables. Does he plays games every day? Yes, he play games with me after school.",
+    "expected_errors": ["My best friend name", "He don't", "Does he plays", "he play games"],
+    "notes": "Possessive 's, do/does, agreement in questions and answers"
+  }
+]

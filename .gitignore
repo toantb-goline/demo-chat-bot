@@ -1,0 +1,21 @@
+# Python
+.venv/
+venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+
+# Secrets and local config
+.env
+web/.streamlit/secrets.toml
+.clasprc.json
+
+# Generated
+web/results/
+docs-addon/Config.js
+
+# Editors / OS
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
