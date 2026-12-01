@@ -136,22 +136,22 @@ def test_selected_model_is_used(use_env, monkeypatch):
     monkeypatch.setattr(llm_client, "stream", recording_stream)
     at = run_app()
     model_box = at.sidebar.selectbox(key="model")
-    assert model_box.value == "gemini-4-hydrogen"  # Gemini default model is preselected
+    assert model_box.value == "gemini-3.5-flash-lite"  # Gemini default model is preselected
     at.chat_input[0].set_value("Câu 1").run()
     model_box = at.sidebar.selectbox(key="model")
-    model_box.set_value("gemini-3.5-flash-lite").run()
+    model_box.set_value("gemini-4-hydrogen").run()
     at.chat_input[0].set_value("Câu 2").run()
-    assert used == ["gemini-4-hydrogen", "gemini-3.5-flash-lite"]
+    assert used == ["gemini-3.5-flash-lite", "gemini-4-hydrogen"]
 
 
 def test_open_tab_follows_new_default_model(use_env, fake_llm):
     use_env(GEMINI_API_KEY="AQ.test-abcd")
     at = run_app()
-    assert at.session_state["model"] == "gemini-4-hydrogen"
-    use_env(GEMINI_API_KEY="AQ.test-abcd", MODEL="gemini-3.5-flash-lite")  # Secrets edited
-    at.run()
     assert at.session_state["model"] == "gemini-3.5-flash-lite"
-    assert at.sidebar.selectbox(key="model").value == "gemini-3.5-flash-lite"
+    use_env(GEMINI_API_KEY="AQ.test-abcd", MODEL="gemini-4-hydrogen")  # Secrets edited
+    at.run()
+    assert at.session_state["model"] == "gemini-4-hydrogen"
+    assert at.sidebar.selectbox(key="model").value == "gemini-4-hydrogen"
 
 
 def test_correction_text_too_long_is_blocked(use_env, fake_llm):

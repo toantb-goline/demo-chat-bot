@@ -115,7 +115,7 @@ Một bộ biến, một file `.env` ở thư mục gốc. Local đọc từ `.e
 | `PROVIDER` | Không | `gemini` | Web, Add-on | Nhà cung cấp AI: `gemini` hoặc `anthropic` (thêm ngày 2026-12-01) |
 | `GEMINI_API_KEY` | Có khi `PROVIDER=gemini` | — | Web, Add-on | Key từ Google AI Studio (`AQ.`/`AIza`) |
 | `ANTHROPIC_API_KEY` | Có khi `PROVIDER=anthropic` | — | Web, Add-on | API key Anthropic (`sk-ant-api`) |
-| `MODEL` | Không | `gemini-4-hydrogen` / `claude-sonnet-5-5` | Web, Add-on | Model dùng cho mọi lời gọi, mặc định theo `PROVIDER`. Tên model của nhà cung cấp khác bị bỏ qua (cảnh báo) |
+| `MODEL` | Không | `gemini-3.5-flash-lite` / `claude-sonnet-5-5` | Web, Add-on | Model dùng cho mọi lời gọi, mặc định theo `PROVIDER`. Tên model của nhà cung cấp khác bị bỏ qua (cảnh báo) |
 | `MODEL_OPTIONS` | Không | 3 model mỗi nhà cung cấp | Web | Danh sách model chọn được ở sidebar ("Model AI"), phân cách bằng dấu phẩy; `MODEL` đứng đầu, được chọn sẵn. Model của nhà cung cấp khác bị bỏ qua |
 | `EFFORT` | Không | `low` | Web, Add-on | Mức suy luận: Gemini gửi qua `thinking_config.thinking_level` (`max` → `XHIGH`), Anthropic qua `output_config.effort` (`low`/`medium`/`high`/`xhigh`/`max`). Để trống thì không gửi (model cũ không hỗ trợ). Mức thấp giữ token suy luận không ăn hết `max_tokens` |
 | `MAX_FILES_PER_MESSAGE` | Không | `3` | Web | Số file/ảnh tối đa mỗi tin nhắn |

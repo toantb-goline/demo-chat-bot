@@ -174,10 +174,10 @@ def test_get_settings_is_cached_but_follows_changes(monkeypatch, tmp_path):
     try:
         first = config.get_settings()
         assert first is config.get_settings()  # unchanged values: same cached object
-        monkeypatch.setenv("MODEL", "gemini-3.5-flash-lite")  # e.g. Secrets edited on Streamlit Cloud
+        monkeypatch.setenv("MODEL", "gemini-4-hydrogen")  # e.g. Secrets edited on Streamlit Cloud
         changed = config.get_settings()
-        assert changed.model == "gemini-3.5-flash-lite"
-        assert changed.model_options[0] == "gemini-3.5-flash-lite"
+        assert changed.model == "gemini-4-hydrogen"
+        assert changed.model_options[0] == "gemini-4-hydrogen"
     finally:
         config.get_settings.cache_clear()
 

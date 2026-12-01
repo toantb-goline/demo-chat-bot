@@ -53,9 +53,9 @@ REQUIRED_VARS = ["ANTHROPIC_API_KEY"]
 
 # Defaults for optional variables (string values, parsed below).
 PROVIDERS = ["gemini", "anthropic"]
-DEFAULT_MODELS = {"gemini": "gemini-4-hydrogen", "anthropic": "claude-sonnet-5-5"}
+DEFAULT_MODELS = {"gemini": "gemini-3.5-flash-lite", "anthropic": "claude-sonnet-5-5"}
 DEFAULT_MODEL_OPTIONS = {
-    "gemini": ["gemini-4-hydrogen", "gemini-3.5-flash-lite", "gemini-4-carbon"],
+    "gemini": ["gemini-3.5-flash-lite", "gemini-4-hydrogen", "gemini-4-carbon"],
     "anthropic": ["claude-sonnet-5-5", "claude-haiku-5-5", "claude-opus-5-5"],
 }
 KEY_VARS = {"gemini": "GEMINI_API_KEY", "anthropic": "ANTHROPIC_API_KEY"}

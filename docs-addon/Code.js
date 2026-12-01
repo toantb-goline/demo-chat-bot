@@ -6,7 +6,7 @@
 
 const API_URL = 'https://api.anthropic.com/v1/messages';
 const GEMINI_URL = 'https://generativelanguage.googleapis.com/v1beta/models/';
-const DEFAULT_MODELS = { gemini: 'gemini-4-hydrogen', anthropic: 'claude-sonnet-5-5' };
+const DEFAULT_MODELS = { gemini: 'gemini-3.5-flash-lite', anthropic: 'claude-sonnet-5-5' };
 const KEY_VARS = { gemini: 'GEMINI_API_KEY', anthropic: 'ANTHROPIC_API_KEY' };
 const HIGHLIGHT_COLORS = {
   grammar: '#f9d6d5', vocabulary: '#fde9c4', spelling: '#d5e8f9',
