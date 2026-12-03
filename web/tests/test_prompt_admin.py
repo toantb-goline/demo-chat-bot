@@ -179,3 +179,32 @@ def test_github_failure_still_applies_in_memory(settings_env, editor_reply, monk
     reply = run("/rules Hãy tử tế")
     assert reply["level"] == "warning" and "GITHUB_TOKEN không hợp lệ" in reply["text"]
     assert llm_client.load_rules() == ["Be kind."]
+
+
+@pytest.mark.parametrize(
+    "rule, expected",
+    [
+        ("In chat mode, always praise first.", "Always praise first."),
+        ("In the lesson mode, ask one question at a time.", "Ask one question at a time."),
+        ("When correcting writing, quote the student.", "Quote the student."),
+        ("During practice sessions, be brief.", "Be brief."),
+        ("Always praise first.", "Always praise first."),
+        ("In English, use short sentences.", "In English, use short sentences."),  # not a mode
+    ],
+)
+def test_strip_mode_prefix(rule, expected):
+    assert prompt_admin.strip_mode_prefix(rule) == expected
+
+
+def test_rule_without_mode_applies_everywhere(settings_env, editor_reply):
+    settings_env()
+    editor_reply({"refused": False, "rules": ["In chat mode, always greet the student with 'Xin chào!'."], "summary_vi": ""})
+    run("/rules Luôn chào học sinh bằng câu 'Xin chào!'", mode="chat")
+    assert llm_client.load_rules() == ["Always greet the student with 'Xin chào!'."]
+
+
+def test_rule_naming_a_mode_keeps_prefix(settings_env, editor_reply):
+    settings_env()
+    editor_reply({"refused": False, "rules": ["In lesson mode, give 8 questions."], "summary_vi": ""})
+    run("/rules Ở chế độ Luyện tập cho 8 câu")
+    assert llm_client.load_rules() == ["In lesson mode, give 8 questions."]

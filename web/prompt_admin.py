@@ -43,6 +43,28 @@ COMMANDS = {
     "/help": "help",
 }
 REMOVE_WORDS = {"remove", "delete", "xóa", "xoá", "xoa"}
+# Words showing the teacher meant one mode; without them a rule applies to every mode.
+MODE_WORDS = ("chế độ", "hỏi đáp", "sửa bài", "chấm bài", "luyện tập", "bài luyện", "chat mode", "lesson", "correct", "practice")
+MODE_PREFIX_RE = re.compile(
+    r"^\s*(?:"
+    r"(?:in|for|during)\s+(?:the\s+)?(?:chat|q&a|question[- ]and[- ]answer|lesson|practice|correction|correct|writing[- ]correction)"
+    r"(?:\s+mode|\s+sessions?)?"
+    r"|when\s+(?:correcting|reviewing|marking)\s+(?:writing|essays?|texts?|paragraphs?)"
+    r"|in\s+(?:lessons?|practice\s+sessions?)"
+    r")\s*,\s*",
+    re.IGNORECASE,
+)
+
+
+def strip_mode_prefix(rule: str) -> str:
+    """'In chat mode, always praise...' -> 'Always praise...'."""
+    stripped = MODE_PREFIX_RE.sub("", rule, count=1).strip()
+    return stripped[:1].upper() + stripped[1:] if stripped else rule
+
+
+def mentions_mode(request: str) -> bool:
+    text = request.lower()
+    return any(word in text for word in MODE_WORDS)
 GITHUB_API = "https://api.github.com"
 
 HELP_VI = """**⚙️ Lệnh chỉnh hành vi gia sư AI** (áp dụng cho mọi người dùng):
@@ -202,6 +224,8 @@ def add_rules(arg: str, mode: str, model: str | None) -> dict:
         if result.get("refused"):
             return command_message(f"Không thêm luật: {result.get('reason_vi') or 'yêu cầu không phù hợp.'}", "warning")
         new_rules = [r.strip() for r in result.get("rules") or [] if isinstance(r, str) and r.strip()]
+        if not mentions_mode(arg):  # the model sometimes scopes a rule to the current mode on its own
+            new_rules = [strip_mode_prefix(r) for r in new_rules]
         summary = result.get("summary_vi") or ""
     new_rules = [r[:MAX_RULE_CHARS] for r in new_rules]
     if not new_rules:
