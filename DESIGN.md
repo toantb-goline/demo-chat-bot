@@ -567,6 +567,23 @@ CMD streamlit run web/app.py --server.port=${PORT} --server.address=0.0.0.0 --se
 
 Dữ liệu người dùng: app không lưu file hay lịch sử chat xuống đĩa, nên tắt app là không còn dữ liệu phía server.
 
+## 1.9b Kịch bản hội thoại sư phạm và chỉnh prompt (bổ sung 2026-12-03)
+
+**Chế độ 🎯 Luyện tập** (`web/prompts/lesson_system.md`), là lựa chọn thứ ba trên nút gạt chế độ:
+1. **Khởi động (warm-up):** người học nêu chủ đề; bot hỏi một câu gợi mở gắn với đời sống, chưa dạy luật.
+2. **Luyện tập (practice):** nhắc luật 1–2 câu, rồi hỏi từng câu "Câu n/5". Sai thì chỉ chỗ sai và gợi ý, cho làm lại; sai lần hai mới đưa đáp án. Đúng thì khen cụ thể và thỉnh thoảng hỏi mở rộng. Quên thì nhắc lại luật hoặc ví dụ cũ.
+3. **Kết thúc (closure):** tổng kết điểm mạnh, lỗi còn lại, điểm số, đề xuất luyện tiếp.
+- Mỗi lượt bắt đầu bằng nhãn giai đoạn: **🔥 Khởi động**, **✏️ Luyện tập – Câu n/5**, **🏁 Tổng kết**.
+- Nút "🔁 Luyện lại các lỗi này" ở thẻ sửa bài mở một bài Luyện tập với đúng các lỗi vừa mắc.
+- Chế độ 💬 Hỏi đáp cũng áp dụng các chiến lược hỗ trợ (gợi ý / mở rộng / nhắc lại) khi học sinh làm bài tập.
+- Add-on Google Docs chưa có chế độ này.
+
+**Luật của giáo viên** (`web/prompts/rules.md`): mỗi dòng `- ...` là một luật tiếng Anh ngắn. `load_system_prompt()` ghép chúng vào cuối mọi prompt (chat, sửa bài, luyện tập, add-on). Luật không được ghi đè SAFETY hay định dạng JSON đầu ra.
+
+**Lệnh Claude Code** (`.claude/skills/`), dùng trong VSCode, không có trong giao diện web:
+- `/update-prompt <mô tả>`: sửa prompt theo hướng mô tả, chạy test, sinh lại `Prompt.js`, hỏi trước khi chạy eval tốn quota, hỏi trước khi commit.
+- `/rules <luật>` | `/rules list` | `/rules remove <số>`: quản lý `rules.md`, kiểm tra trùng hoặc mâu thuẫn với prompt và nguyên tắc sư phạm.
+
 ## 1.10 Thu phản hồi
 
 - Thêm 2 nút 👍/👎 dưới mỗi kết quả sửa bài. Demo nên chỉ cần ghi vào log (`print`) hoặc đơn giản hơn: đặt link Google Form ở cuối trang (lấy từ `FEEDBACK_FORM_URL`; để trống thì ẩn).

@@ -10,7 +10,7 @@ import re
 
 from attachments import Attachment, to_content_blocks
 from config import ERROR_COLORS, ERROR_LABELS_VI, ERROR_TYPES, LEVELS, get_settings
-from llm_client import LLMError, complete, load_prompt
+from llm_client import LLMError, complete, load_system_prompt
 
 logger = logging.getLogger("tutor.correction")
 
@@ -83,7 +83,7 @@ def request_correction_raw(
         return mock_llm.correction(text, role, from_image), 1
     user_text = build_user_message(text, task, role, level, hint_only, from_image)
     content = to_content_blocks(binary, include_binary=True) + [{"type": "text", "text": user_text}]
-    system = load_prompt("correction_system")
+    system = load_system_prompt("correction_system")
 
     raw = complete(system, [{"role": "user", "content": content}], settings.max_tokens_correction, model, json_mode=True)
     try:
@@ -320,6 +320,6 @@ def practice_prompt(result: dict) -> str:
         items.append(f"- {label}: \"{err['original']}\"")
     listing = "\n".join(items) if items else "- (không có lỗi cụ thể, hãy ôn các điểm ngữ pháp trong bài)"
     return (
-        "Cho mình 5 câu bài tập để luyện lại đúng các lỗi vừa mắc dưới đây. "
-        "Đánh số từng câu và chưa cho đáp án.\n" + listing
+        "Mình muốn luyện lại đúng các lỗi vừa mắc dưới đây: khoảng 5 câu bài tập, "
+        "hỏi từng câu một và chưa cho đáp án.\n" + listing
     )

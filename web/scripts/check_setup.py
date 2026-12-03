@@ -80,7 +80,7 @@ def main() -> int:
     )
 
     # 5. Prompt files
-    for name in ["correction_system", "chat_system"]:
+    for name in ["correction_system", "chat_system", "lesson_system"]:
         path = PROMPTS_DIR / f"{name}.md"
         if path.is_file() and path.read_text(encoding="utf-8").strip():
             report(OK, f"Prompt {path.name}")

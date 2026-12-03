@@ -288,3 +288,23 @@ def test_quota_error_stays_under_message_and_retry_works(use_env, monkeypatch):
     assert chat["messages"][1]["text"] == "Trả lời từ gemini-3.5-flash-lite"
     assert calls == ["gemini-4-carbon", "gemini-3.5-flash-lite"]
     assert at.session_state["api_calls"] == 1
+
+
+def test_lesson_mode_uses_lesson_prompt(use_env, monkeypatch):
+    use_env(GEMINI_API_KEY="AQ.test-abcd")
+    systems = []
+
+    def recording_stream(system, messages, max_tokens, model=None):
+        systems.append(system)
+        yield "**🔥 Khởi động**\nWhat did you do last weekend?"
+
+    monkeypatch.setattr(llm_client, "stream", recording_stream)
+    at = AppTest.from_file(APP, default_timeout=30)
+    at.session_state["mode"] = "lesson"
+    at.run()
+    at.chat_input[0].set_value("Thì quá khứ đơn").run()
+    assert not at.exception
+    assert "LESSON SCRIPT" in systems[0]
+    chat = at.session_state["chats"][at.session_state["active_chat_id"]]
+    assert chat["messages"][0]["mode"] == "lesson"
+    assert chat["messages"][1]["text"].startswith("**🔥 Khởi động**")

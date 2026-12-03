@@ -3,6 +3,7 @@
 Usage (from repo root):
     python web/scripts/build_addon.py          # generate files only
     python web/scripts/build_addon.py --push   # generate, then run `clasp push`
+    python web/scripts/build_addon.py --prompt-only   # only regenerate Prompt.js (no key needed)
 """
 
 from __future__ import annotations
@@ -19,7 +20,7 @@ if hasattr(sys.stdout, "reconfigure"):
     sys.stdout.reconfigure(encoding="utf-8")
 
 from config import DOCS_ADDON_DIR, ROOT_DIR, get_settings  # noqa: E402
-from llm_client import load_prompt  # noqa: E402
+from llm_client import load_system_prompt  # noqa: E402
 
 SETUP_HINT = (
     "Xem DESIGN.md mục 2.1: cài Node.js, `npm install -g @google/clasp`, `clasp login`, "
@@ -34,8 +35,8 @@ def js_template_literal(text: str) -> str:
 def build_prompt_js() -> str:
     return (
         "// AUTO-GENERATED from web/prompts by web/scripts/build_addon.py. Do not edit by hand.\n"
-        f"const CORRECTION_SYSTEM_PROMPT = `{js_template_literal(load_prompt('correction_system'))}`;\n"
-        f"const CHAT_SYSTEM_PROMPT = `{js_template_literal(load_prompt('chat_system'))}`;\n"
+        f"const CORRECTION_SYSTEM_PROMPT = `{js_template_literal(load_system_prompt('correction_system'))}`;\n"
+        f"const CHAT_SYSTEM_PROMPT = `{js_template_literal(load_system_prompt('chat_system'))}`;\n"
     )
 
 
@@ -77,7 +78,14 @@ def push() -> int:
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--push", action="store_true", help="run `clasp push` after generating files")
+    parser.add_argument("--prompt-only", action="store_true", help="only regenerate Prompt.js (committed file)")
     args = parser.parse_args()
+
+    prompt_path = DOCS_ADDON_DIR / "Prompt.js"
+    if args.prompt_only:
+        prompt_path.write_text(build_prompt_js(), encoding="utf-8", newline="\n")
+        print(f"✅ Đã sinh {prompt_path.relative_to(ROOT_DIR)}")
+        return 0
 
     settings = get_settings()
     if not settings.api_key:  # the add-on has no mock mode
@@ -87,7 +95,6 @@ def main() -> int:
         print("❌ " + settings.key_problem().replace("`", ""))
         return 1
 
-    prompt_path = DOCS_ADDON_DIR / "Prompt.js"
     config_path = DOCS_ADDON_DIR / "Config.js"
     prompt_path.write_text(build_prompt_js(), encoding="utf-8", newline="\n")
     config_path.write_text(build_config_js(settings), encoding="utf-8", newline="\n")

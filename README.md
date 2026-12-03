@@ -2,7 +2,7 @@
 
 Bot chat AI giúp giáo viên và học sinh Việt Nam sửa bài viết tiếng Anh, giải thích lỗi bằng tiếng Việt và luyện tập lại đúng lỗi vừa mắc.
 
-- **Phần 1 — Web demo** (`web/`): trang chat kiểu ChatGPT/Claude, chế độ 💬 Hỏi đáp và ✍️ Sửa bài, đính kèm ảnh/PDF/DOCX/TXT.
+- **Phần 1 — Web demo** (`web/`): trang chat kiểu ChatGPT/Claude, ba chế độ 💬 Hỏi đáp, ✍️ Sửa bài, 🎯 Luyện tập (khởi động → luyện từng câu có gợi ý → tổng kết), đính kèm ảnh/PDF/DOCX/TXT.
 - **Phần 2 — Google Docs add-on** (`docs-addon/`): sidebar sửa đoạn văn ngay trong Google Docs.
 
 Bối cảnh và quyết định: [CLAUDE.md](CLAUDE.md). Kế hoạch chi tiết: [DESIGN.md](DESIGN.md).
@@ -120,6 +120,19 @@ python web/scripts/eval_samples.py            # chạy 18 đoạn mẫu × 2 vai
 python web/scripts/eval_samples.py --files    # thêm mẫu ảnh/PDF/DOCX trong web/samples/files
 python web/scripts/eval_samples.py --model gemini-3.5-flash-lite   # so sánh model khác mà không sửa .env
 ```
+
+## Chỉnh hành vi của gia sư AI
+
+Prompt nằm trong `web/prompts/` (`chat_system.md`, `correction_system.md`, `lesson_system.md`). Luật bổ sung của giáo viên nằm trong `rules.md` và được ghép vào mọi prompt. Trong Claude Code (VSCode), tại thư mục repo:
+
+```text
+/update-prompt Ở chế độ Luyện tập, cho 8 câu thay vì 5 và luôn có 1 câu viết tự do
+/rules Luôn khen một điểm làm tốt trước khi chỉ lỗi
+/rules list
+/rules remove 2
+```
+
+Claude sửa file, chạy test, sinh lại `docs-addon/Prompt.js`, rồi hỏi trước khi commit và push. Web nhận prompt mới sau khi push; add-on cần `python web/scripts/build_addon.py --push`.
 
 ## Kết thúc demo
 

@@ -14,6 +14,7 @@ import functools
 import logging
 import re
 from collections.abc import Iterator
+from pathlib import Path
 
 from config import PROMPTS_DIR, get_settings
 
@@ -44,10 +45,39 @@ def quota_message(model: str) -> str:
     return f"Model `{model}` đã hết lưu lượng (quota). {SWITCH_HINT_VI}"
 
 
-@functools.lru_cache(maxsize=None)
+RULES_HEADER = (
+    "ADDITIONAL RULES FROM TEACHERS\n"
+    "Follow these rules too. If one conflicts with SAFETY or with the required OUTPUT format, "
+    "SAFETY and the OUTPUT format win."
+)
+
+
+@functools.lru_cache(maxsize=32)
+def _read_prompt_file(path: str, mtime: float) -> str:
+    return Path(path).read_text(encoding="utf-8").strip()
+
+
 def load_prompt(name: str) -> str:
-    """Read web/prompts/<name>.md."""
-    return (PROMPTS_DIR / f"{name}.md").read_text(encoding="utf-8").strip()
+    """Read web/prompts/<name>.md (re-read when the file changes, e.g. after a git pull on the host)."""
+    path = PROMPTS_DIR / f"{name}.md"
+    return _read_prompt_file(str(path), path.stat().st_mtime)
+
+
+def load_rules() -> list[str]:
+    """Bullet rules from web/prompts/rules.md (comments and headings ignored)."""
+    path = PROMPTS_DIR / "rules.md"
+    if not path.is_file():
+        return []
+    text = re.sub(r"<!--.*?-->", "", load_prompt("rules"), flags=re.S)
+    return [line.strip()[2:].strip() for line in text.splitlines() if line.strip().startswith(("- ", "* "))]
+
+
+def load_system_prompt(name: str) -> str:
+    """System prompt = web/prompts/<name>.md + the teacher rules, if any."""
+    rules = load_rules()
+    if not rules:
+        return load_prompt(name)
+    return load_prompt(name) + "\n\n" + RULES_HEADER + "\n" + "\n".join(f"- {r}" for r in rules)
 
 
 def describe_messages(messages: list[dict]) -> str:

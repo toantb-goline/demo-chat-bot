@@ -61,12 +61,18 @@ from correction import (  # noqa: E402
     result_to_markdown,
     summarize_for_history,
 )
-from llm_client import LLMError, load_prompt, stream  # noqa: E402
+from llm_client import LLMError, load_system_prompt, stream  # noqa: E402
 
 logger = logging.getLogger("tutor.app")
 ss = st.session_state
 
-MODE_LABELS = {"chat": "💬 Hỏi đáp", "correct": "✍️ Sửa bài"}
+MODE_LABELS = {"chat": "💬 Hỏi đáp", "correct": "✍️ Sửa bài", "lesson": "🎯 Luyện tập"}
+STREAMING_PROMPTS = {"chat": "chat_system", "lesson": "lesson_system"}  # modes answered as streamed text
+PLACEHOLDERS = {
+    "chat": "Hỏi gia sư về ngữ pháp, từ vựng, bài tập...",
+    "correct": "Dán đoạn văn cần sửa, hoặc bấm 📎 để đính kèm ảnh/file bài viết...",
+    "lesson": "Nhập chủ đề muốn luyện (VD: thì quá khứ đơn), hoặc câu trả lời của bạn...",
+}
 ROLE_LABELS = {"student": "Học sinh", "teacher": "Giáo viên"}
 NEW_CHAT_TITLE = "Cuộc trò chuyện mới"
 TITLE_CHARS = 40
@@ -88,9 +94,9 @@ SUGGESTIONS = [
         "text": "Giải thích giúp mình thì hiện tại hoàn thành (present perfect).",
     },
     {
-        "label": "📝 Cho tôi 5 bài tập về mạo từ",
-        "mode": "chat",
-        "text": "Cho mình 5 bài tập về mạo từ a/an/the, chưa cho đáp án.",
+        "label": "🎯 Luyện tập mạo từ a/an/the",
+        "mode": "lesson",
+        "text": "Mình muốn luyện tập mạo từ a/an/the.",
     },
     {
         "label": "🧑‍🏫 Chấm bài theo tiêu chí (giáo viên)",
@@ -142,7 +148,7 @@ def apply_suggestion(index: int) -> None:
 
 
 def queue_practice(result: dict) -> None:
-    ss.pending_send = {"mode": "chat", "text": practice_prompt(result)}
+    ss.pending_send = {"mode": "lesson", "text": practice_prompt(result)}
 
 
 def log_feedback(key: str) -> None:
@@ -168,8 +174,8 @@ def esc(text: str) -> str:
 def render_user_message(msg: dict) -> None:
     with st.chat_message("user"):
         parts = []
-        if msg.get("mode") == "correct":
-            parts.append('<div class="mode-badge">✍️ Sửa bài</div>')
+        if msg.get("mode") in ("correct", "lesson"):
+            parts.append(f'<div class="mode-badge">{MODE_LABELS[msg["mode"]]}</div>')
         items = []
         for att in msg.get("attachments") or []:
             if att.thumbnail:
@@ -323,7 +329,10 @@ def render_welcome() -> None:
     cols = st.columns(2)
     for i, item in enumerate(SUGGESTIONS):
         cols[i % 2].button(item["label"], key=f"suggest_{i}", on_click=apply_suggestion, args=(i,), width="stretch")
-    st.caption("Chọn chế độ **💬 Hỏi đáp** hoặc **✍️ Sửa bài** ngay trên ô nhập. Bấm 📎 để đính kèm ảnh hoặc file.")
+    st.caption(
+        "Chọn chế độ ngay trên ô nhập: **💬 Hỏi đáp**, **✍️ Sửa bài**, hoặc **🎯 Luyện tập** "
+        "(bài luyện có hướng dẫn: khởi động → luyện tập từng câu → tổng kết). Bấm 📎 để đính kèm ảnh hoặc file."
+    )
 
 
 def chat_to_markdown(chat: dict) -> str:
@@ -468,10 +477,10 @@ def respond(chat: dict, user_msg: dict) -> None:
     with st.chat_message("assistant"):
         ss.api_calls += 1
         try:
-            if user_msg.get("mode") == "chat":
+            if user_msg.get("mode") in STREAMING_PROMPTS:
                 reply = st.write_stream(
                     stream(
-                        load_prompt("chat_system"),
+                        load_system_prompt(STREAMING_PROMPTS[user_msg["mode"]]),
                         build_api_messages(chat["messages"]),
                         settings.max_tokens_chat,
                         model=ss.model,
@@ -589,11 +598,7 @@ st.segmented_control(
 out_of_calls = calls_left() == 0
 if out_of_calls:
     st.warning("Đã hết lượt dùng thử trong phiên này.")
-placeholder = (
-    "Dán đoạn văn cần sửa, hoặc bấm 📎 để đính kèm ảnh/file bài viết..."
-    if ss.mode == "correct"
-    else "Hỏi gia sư về ngữ pháp, từ vựng, bài tập..."
-)
+placeholder = PLACEHOLDERS.get(ss.mode, PLACEHOLDERS["chat"])
 submission = st.chat_input(
     placeholder,
     key="chat_input",

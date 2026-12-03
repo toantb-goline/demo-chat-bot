@@ -113,3 +113,25 @@ def test_gemini_connection_error(gemini_settings, monkeypatch):
     fake_client(monkeypatch, exc=ConnectionError("offline"))
     with pytest.raises(llm_client.LLMError, match="kết nối"):
         llm_client.complete("sys", [{"role": "user", "content": "hi"}], 100)
+
+
+def test_teacher_rules_are_appended_to_system_prompts(monkeypatch, tmp_path):
+    (tmp_path / "chat_system.md").write_text("BASE PROMPT", encoding="utf-8")
+    rules = tmp_path / "rules.md"
+    rules.write_text("# Teacher rules\n\n<!--\n- commented example, ignored\n-->\n", encoding="utf-8")
+    monkeypatch.setattr(llm_client, "PROMPTS_DIR", tmp_path)
+    assert llm_client.load_system_prompt("chat_system") == "BASE PROMPT"  # no rules yet
+
+    rules.write_text("# Teacher rules\n\n- Always praise effort first.\n- Use British spelling.\n", encoding="utf-8")
+    import os
+    stat = rules.stat()
+    os.utime(rules, (stat.st_atime, stat.st_mtime + 5))
+    prompt = llm_client.load_system_prompt("chat_system")
+    assert prompt.startswith("BASE PROMPT\n\nADDITIONAL RULES FROM TEACHERS")
+    assert prompt.endswith("- Always praise effort first.\n- Use British spelling.")
+
+
+def test_real_prompt_files_exist_and_rules_parse():
+    for name in ["correction_system", "chat_system", "lesson_system"]:
+        assert llm_client.load_prompt(name)
+    assert isinstance(llm_client.load_rules(), list)
