@@ -12,6 +12,8 @@ from attachments import Attachment, to_content_blocks
 from config import ERROR_COLORS, ERROR_LABELS_VI, ERROR_TYPES, LEVELS, get_settings
 from llm_client import LLMError, complete, load_system_prompt
 
+SOURCE_MTIME = __import__("os").path.getmtime(__file__)  # app.py reloads this module when the file changes
+
 logger = logging.getLogger("tutor.correction")
 
 JSON_REMINDER = (

@@ -6,6 +6,8 @@ import re
 import time
 from collections.abc import Iterator
 
+SOURCE_MTIME = __import__("os").path.getmtime(__file__)  # app.py reloads this module when the file changes
+
 MOCK_NOTICE_VI = "🧪 Chế độ thử giao diện (MOCK_LLM): câu trả lời là mẫu cố định, không phải AI thật."
 
 SAMPLE_TRANSCRIPTION = (

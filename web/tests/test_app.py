@@ -359,3 +359,41 @@ def test_update_prompt_command_apply_button(use_env, monkeypatch):
     assert not at.exception
     assert llm_client.load_prompt("chat_system").endswith("- Use emojis.")
     assert not [b for b in at.button if b.key and b.key.startswith("apply_")]
+
+
+def test_changed_module_is_reloaded_on_next_run(use_env, fake_llm, monkeypatch):
+    """Streamlit Cloud keeps imported modules after a git pull; app.py must reload them itself."""
+    import importlib
+    import os
+
+    import mock_llm
+
+    use_env(GEMINI_API_KEY="AQ.test-abcd")
+    reloaded = []
+    def fake_reload(module):  # record instead of re-importing (keeps class identity for other tests)
+        reloaded.append(module.__name__)
+        module.SOURCE_MTIME = os.path.getmtime(module.__file__)  # what a real reload would set
+        return module
+
+    monkeypatch.setattr(importlib, "reload", fake_reload)
+    at = run_app()  # records current file times; nothing changed yet
+    assert reloaded == []
+    path = mock_llm.__file__
+    stat = os.stat(path)
+    old_mtime = mock_llm.SOURCE_MTIME
+    try:
+        os.utime(path, (stat.st_atime, stat.st_mtime + 10))  # simulate a pulled commit
+        at.run()
+        assert not at.exception
+        # every loaded project module is reloaded, dependencies first
+        assert reloaded[:3] == ["config", "attachments", "llm_client"]
+        assert "mock_llm" in reloaded and reloaded.index("prompt_admin") > reloaded.index("correction")
+        reloaded.clear()
+        at.run()
+        assert reloaded == []  # only once per change
+    finally:
+        os.utime(path, (stat.st_atime, stat.st_mtime))
+        for name in ("config", "attachments", "llm_client", "mock_llm", "correction", "prompt_admin"):
+            module = __import__(name)
+            module.SOURCE_MTIME = os.path.getmtime(module.__file__)
+        assert mock_llm.SOURCE_MTIME == old_mtime

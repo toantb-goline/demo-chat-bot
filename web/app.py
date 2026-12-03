@@ -7,13 +7,46 @@ from __future__ import annotations
 
 import base64
 import html
+import importlib
 import logging
+import sys
 import uuid
 from pathlib import Path
 
 import streamlit as st
 
-from config import ERROR_COLORS, ERROR_LABELS_VI, ERROR_TYPES, LEVELS, MAX_CHAT_HISTORY, get_settings
+# Project modules in dependency order (a module is listed after the ones it imports).
+PROJECT_MODULES = ["config", "attachments", "llm_client", "mock_llm", "correction", "prompt_admin"]
+
+
+def reload_changed_modules() -> None:
+    """Re-import project modules whose .py file changed after they were imported.
+
+    Streamlit Community Cloud pulls new commits and re-runs app.py, but without a file watcher
+    it keeps the old copies of already imported modules until the app is rebooted. Each project
+    module records its file time at import (SOURCE_MTIME); a different time on disk, or a module
+    from before this mechanism (no SOURCE_MTIME), means it is stale. Then every loaded project
+    module is reloaded in dependency order, so none keeps references to stale functions.
+    Runtime prompt overrides (llm_client) reset; prompts saved to GitHub are read back from the pulled files.
+    """
+    here = Path(__file__).parent
+    stale = [
+        name
+        for name in PROJECT_MODULES
+        if name in sys.modules
+        and (here / f"{name}.py").is_file()
+        and getattr(sys.modules[name], "SOURCE_MTIME", None) != (here / f"{name}.py").stat().st_mtime
+    ]
+    if stale:
+        for name in PROJECT_MODULES:
+            if name in sys.modules:
+                importlib.reload(sys.modules[name])
+        logging.getLogger("tutor.app").info("Reloaded project modules after code change: %s", ", ".join(stale))
+
+
+reload_changed_modules()
+
+from config import ERROR_COLORS, ERROR_LABELS_VI, ERROR_TYPES, LEVELS, MAX_CHAT_HISTORY, get_settings  # noqa: E402
 
 settings = get_settings()
 

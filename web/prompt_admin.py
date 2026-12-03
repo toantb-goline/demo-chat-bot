@@ -21,6 +21,8 @@ import llm_client
 from config import get_settings
 from correction import parse_json
 
+SOURCE_MTIME = __import__("os").path.getmtime(__file__)  # app.py reloads this module when the file changes
+
 logger = logging.getLogger("tutor.admin")
 
 EDITABLE_PROMPTS = {

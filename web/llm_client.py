@@ -19,6 +19,8 @@ from pathlib import Path
 
 from config import PROMPTS_DIR, get_settings
 
+SOURCE_MTIME = __import__("os").path.getmtime(__file__)  # app.py reloads this module when the file changes
+
 logger = logging.getLogger("tutor.llm")
 
 REFUSAL_MESSAGE_VI = "AI từ chối xử lý nội dung này. Hãy thử lại với nội dung khác."

@@ -12,6 +12,8 @@ from pathlib import PurePath
 
 from config import Settings
 
+SOURCE_MTIME = __import__("os").path.getmtime(__file__)  # app.py reloads this module when the file changes
+
 logger = logging.getLogger("tutor.attachments")
 
 IMAGE_EXTS = {"png", "jpg", "jpeg", "webp"}
