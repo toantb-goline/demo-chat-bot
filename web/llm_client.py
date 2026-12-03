@@ -13,6 +13,7 @@ import base64
 import functools
 import logging
 import re
+import threading
 from collections.abc import Iterator
 from pathlib import Path
 
@@ -57,16 +58,35 @@ def _read_prompt_file(path: str, mtime: float) -> str:
     return Path(path).read_text(encoding="utf-8").strip()
 
 
+# Prompt texts changed at runtime by /update-prompt and /rules in the web chat.
+# Module-level, so they apply to every session of this server process until it restarts
+# (durable copies go to GitHub when GITHUB_TOKEN is set, see prompt_admin.py).
+_PROMPT_OVERRIDES: dict[str, str] = {}
+_OVERRIDE_LOCK = threading.Lock()
+
+
+def set_prompt_override(name: str, text: str) -> None:
+    with _OVERRIDE_LOCK:
+        _PROMPT_OVERRIDES[name] = text.strip()
+
+
+def clear_prompt_overrides() -> None:
+    with _OVERRIDE_LOCK:
+        _PROMPT_OVERRIDES.clear()
+
+
 def load_prompt(name: str) -> str:
-    """Read web/prompts/<name>.md (re-read when the file changes, e.g. after a git pull on the host)."""
+    """Prompt text: a runtime override if any, else web/prompts/<name>.md (re-read when the file changes)."""
+    with _OVERRIDE_LOCK:
+        if name in _PROMPT_OVERRIDES:
+            return _PROMPT_OVERRIDES[name]
     path = PROMPTS_DIR / f"{name}.md"
     return _read_prompt_file(str(path), path.stat().st_mtime)
 
 
 def load_rules() -> list[str]:
     """Bullet rules from web/prompts/rules.md (comments and headings ignored)."""
-    path = PROMPTS_DIR / "rules.md"
-    if not path.is_file():
+    if "rules" not in _PROMPT_OVERRIDES and not (PROMPTS_DIR / "rules.md").is_file():
         return []
     text = re.sub(r"<!--.*?-->", "", load_prompt("rules"), flags=re.S)
     return [line.strip()[2:].strip() for line in text.splitlines() if line.strip().startswith(("- ", "* "))]

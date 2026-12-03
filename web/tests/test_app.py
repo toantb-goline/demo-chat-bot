@@ -1,4 +1,5 @@
 """UI flow tests with Streamlit's AppTest. The LLM is mocked, so no API key is needed."""
+import json
 
 from pathlib import Path
 
@@ -9,6 +10,7 @@ from streamlit.testing.v1.errors import AppTestError
 import config
 import correction
 import llm_client
+import prompt_admin
 from config import DEFAULTS, load_settings
 
 APP = str(Path(__file__).resolve().parents[1] / "app.py")
@@ -37,7 +39,7 @@ def use_env(monkeypatch, tmp_path):
         for name, value in env.items():
             monkeypatch.setenv(name, value)
         settings = load_settings(tmp_path / "none.env")
-        for module in (config, llm_client, correction):
+        for module in (config, llm_client, correction, prompt_admin):
             monkeypatch.setattr(module, "get_settings", lambda: settings)
         return settings
 
@@ -308,3 +310,52 @@ def test_lesson_mode_uses_lesson_prompt(use_env, monkeypatch):
     chat = at.session_state["chats"][at.session_state["active_chat_id"]]
     assert chat["messages"][0]["mode"] == "lesson"
     assert chat["messages"][1]["text"].startswith("**🔥 Khởi động**")
+
+
+def test_rules_command_in_chat_is_not_sent_to_tutor(use_env, monkeypatch):
+    use_env(GEMINI_API_KEY="AQ.test-abcd")
+    payloads = []
+
+    def fake_complete(system, messages, max_tokens, model=None, json_mode=False):
+        return json.dumps({"refused": False, "rules": ["Always praise effort first."], "summary_vi": "Khen trước."})
+
+    def recording_stream(system, messages, max_tokens, model=None):
+        payloads.append((system, messages))
+        yield "ok"
+
+    monkeypatch.setattr(llm_client, "complete", fake_complete)
+    monkeypatch.setattr(llm_client, "stream", recording_stream)
+    at = run_app()
+    at.chat_input[0].set_value("/rules Luôn khen sự cố gắng trước").run()
+    assert not at.exception
+    chat = at.session_state["chats"][at.session_state["active_chat_id"]]
+    assert chat["messages"][0]["command"] is True
+    assert chat["messages"][1]["kind"] == "command"
+    assert any("Always praise effort first." in w.value for w in at.warning)  # no GitHub -> warning level
+    assert at.session_state["api_calls"] == 1
+
+    at.chat_input[0].set_value("Hello").run()
+    system, messages = payloads[-1]
+    assert "Always praise effort first." in system  # rule reaches the tutor prompt
+    texts = " ".join(b["text"] for m in messages for b in m["content"])
+    assert "/rules" not in texts  # the command itself is never sent to the tutor
+
+
+def test_update_prompt_command_apply_button(use_env, monkeypatch):
+    use_env(GEMINI_API_KEY="AQ.test-abcd")
+    old = llm_client.load_prompt("chat_system")
+
+    def fake_complete(system, messages, max_tokens, model=None, json_mode=False):
+        return json.dumps({"refused": False, "target": "chat_system", "new_prompt": old + "\n- Use emojis.",
+                           "rules": [], "summary_vi": "Thêm emoji."})
+
+    monkeypatch.setattr(llm_client, "complete", fake_complete)
+    at = run_app()
+    at.chat_input[0].set_value("/update-prompt Dùng emoji").run()
+    assert llm_client.load_prompt("chat_system") == old
+    apply = [b for b in at.button if b.key and b.key.startswith("apply_")]
+    assert len(apply) == 1
+    apply[0].click().run()
+    assert not at.exception
+    assert llm_client.load_prompt("chat_system").endswith("- Use emojis.")
+    assert not [b for b in at.button if b.key and b.key.startswith("apply_")]

@@ -70,6 +70,12 @@ def main() -> int:
     if settings.missing_key_hint():
         report(WARN, settings.missing_key_hint().replace("`", ""))
     report(OK, f"PROVIDER = {settings.provider}, MODEL = {settings.model}, EFFORT = {settings.effort or '(không gửi)'}")
+    if settings.github_enabled:
+        report(OK, f"Lệnh /update-prompt, /rules lưu lên GitHub: {settings.github_repo}@{settings.github_branch} "
+                   f"(token {settings.masked_github_token()})")
+    else:
+        report(WARN, "Chưa cấu hình GITHUB_TOKEN + GITHUB_REPO: thay đổi từ lệnh /update-prompt, /rules "
+                     "trong web chỉ giữ tới khi app khởi động lại.")
     print(
         "   Giới hạn: "
         f"MAX_INPUT_CHARS={settings.max_input_chars}, MAX_CALLS_PER_SESSION={settings.max_calls_per_session}, "

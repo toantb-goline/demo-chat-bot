@@ -36,7 +36,7 @@ Bot chat AI hỗ trợ **giáo viên và học sinh Việt Nam** học tiếng A
 | Công cụ phần 2 | `clasp` để code Apps Script trong VSCode | Làm việc local, dùng được Claude Code |
 | Tái sử dụng | Prompt viết 1 lần ở phần 1 (`web/prompts/`), script `build_addon.py` sinh `Prompt.js` + `Config.js` từ prompt và `.env` | Một nguồn prompt, một file `.env` cho cả hai phần |
 | Chế độ chat | 💬 Hỏi đáp (`chat_system.md`), ✍️ Sửa bài (`correction_system.md`), 🎯 Luyện tập (`lesson_system.md`: Khởi động → Luyện tập từng câu → Tổng kết; gợi ý khi sai, hỏi mở rộng khi đúng, nhắc lại khi quên). Luật của giáo viên trong `web/prompts/rules.md` được ghép vào mọi prompt | Kịch bản hội thoại sư phạm (2026-12-03) |
-| Sửa prompt / luật | Dùng lệnh Claude Code `/update-prompt` và `/rules` (`.claude/skills/`), sửa file trong repo rồi test, commit, push. **Không** làm lệnh sửa prompt trong giao diện web | Web công khai cho học sinh; ổ đĩa Streamlit Cloud không lưu lâu dài |
+| Sửa prompt / luật | Lệnh `/update-prompt`, `/rules`, `/help` gõ ngay trong khung chat web (`web/prompt_admin.py`). **Tạm thời ai có link cũng dùng được**; phân quyền giáo viên/học sinh làm cùng tính năng đăng nhập sau. Thay đổi áp dụng ngay cho mọi người; lưu lâu dài bằng commit lên GitHub khi có `GITHUB_TOKEN` + `GITHUB_REPO`. Lệnh Claude Code cùng tên (`.claude/skills/`) cho lập trình viên | Yêu cầu chủ dự án 2026-12-03. Ổ đĩa Streamlit Cloud không lưu lâu dài nên dùng GitHub làm nơi lưu, không cần cơ sở dữ liệu |
 
 ## 4. Thứ tự làm việc
 

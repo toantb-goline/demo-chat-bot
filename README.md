@@ -108,6 +108,9 @@ Thứ tự ưu tiên: biến môi trường thật > file `.env` ở thư mục 
 | `LOG_LEVEL` | Không | `INFO` | Web | Mức log |
 | `PORT` | Không | `8501` | Docker | Cổng web khi chạy bằng Docker |
 | `MOCK_LLM` | Không | `false` | Web | `true` = thử giao diện không cần key, trả lời bằng nội dung mẫu, không gọi API |
+| `GITHUB_TOKEN` | Không | trống | Web | Token GitHub (fine-grained, quyền *Contents: Read and write* chỉ trên repo này) để lưu lâu dài thay đổi từ lệnh `/update-prompt`, `/rules` trong web |
+| `GITHUB_REPO` | Không | trống | Web | Repo nhận commit, dạng `owner/tên-repo` |
+| `GITHUB_BRANCH` | Không | `main` | Web | Nhánh nhận commit (nhánh Streamlit Cloud đang deploy) |
 
 > Không dùng token của các gói chat cá nhân: `claude setup-token` (`sk-ant-oat...`), Gemini/ChatGPT Plus. App tự phát hiện và báo khi key sai loại.
 
@@ -123,16 +126,28 @@ python web/scripts/eval_samples.py --model gemini-3.5-flash-lite   # so sánh mo
 
 ## Chỉnh hành vi của gia sư AI
 
-Prompt nằm trong `web/prompts/` (`chat_system.md`, `correction_system.md`, `lesson_system.md`). Luật bổ sung của giáo viên nằm trong `rules.md` và được ghép vào mọi prompt. Trong Claude Code (VSCode), tại thư mục repo:
+Prompt nằm trong `web/prompts/` (`chat_system.md`, `correction_system.md`, `lesson_system.md`). Luật bổ sung của giáo viên nằm trong `rules.md` và được ghép vào mọi prompt.
+
+### Gõ lệnh ngay trong khung chat của web
 
 ```text
+/help
 /update-prompt Ở chế độ Luyện tập, cho 8 câu thay vì 5 và luôn có 1 câu viết tự do
 /rules Luôn khen một điểm làm tốt trước khi chỉ lỗi
 /rules list
 /rules remove 2
 ```
 
-Claude sửa file, chạy test, sinh lại `docs-addon/Prompt.js`, rồi hỏi trước khi commit và push. Web nhận prompt mới sau khi push; add-on cần `python web/scripts/build_addon.py --push`.
+- `/update-prompt`: AI đề xuất bản sửa prompt (xem được chi tiết thay đổi), bấm **✅ Áp dụng** mới có hiệu lực.
+- `/rules`: AI chuẩn hóa thành luật tiếng Anh ngắn, thêm ngay.
+- AI từ chối yêu cầu trái nguyên tắc sư phạm (làm bài hộ, lộ đáp án ở chế độ "Chỉ gợi ý", nội dung không phù hợp vị thành niên). Code cũng chặn bản sửa làm mất định dạng JSON của chế độ Sửa bài.
+- Thay đổi có hiệu lực ngay cho **mọi người dùng**. Có `GITHUB_TOKEN` + `GITHUB_REPO` thì thay đổi được commit vào repo (lưu lâu dài, xem và hoàn tác được trong lịch sử git). Không có thì mất khi app khởi động lại.
+- ⚠️ Hiện **ai có link cũng dùng được** các lệnh này. Phân quyền giáo viên / học sinh sẽ làm cùng tính năng đăng nhập.
+- Sau khi app commit lên GitHub, nhớ `git pull` ở máy trước khi sửa tiếp. Add-on Google Docs nhận prompt mới sau `python web/scripts/build_addon.py --push`.
+
+### Trong Claude Code (dành cho lập trình viên)
+
+Các lệnh cùng tên `/update-prompt` và `/rules` trong Claude Code (VSCode) sửa thẳng file trong repo, chạy test, sinh lại `docs-addon/Prompt.js` rồi hỏi trước khi commit.
 
 ## Kết thúc demo
 

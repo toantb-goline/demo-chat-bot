@@ -80,6 +80,9 @@ DEFAULTS: dict[str, str] = {
     "LOG_LEVEL": "INFO",
     "PORT": "8501",
     "MOCK_LLM": "false",
+    # Persist /update-prompt and /rules changes made in the web chat by committing to GitHub.
+    "GITHUB_REPO": "",  # "owner/name"; empty = changes live only in memory until the app restarts
+    "GITHUB_BRANCH": "main",
 }
 TRUE_VALUES = {"1", "true", "yes", "on"}
 
@@ -119,8 +122,18 @@ class Settings:
     port: int
     model_options: tuple[str, ...] = ()  # models selectable in the UI; always starts with `model`
     mock_llm: bool = False  # UI testing without an API key: canned answers, no API calls
+    github_token: str = ""  # never log; see masked_github_token()
+    github_repo: str = ""
+    github_branch: str = "main"
     env_file_found: bool = False
     warnings: tuple[str, ...] = field(default_factory=tuple)
+
+    @property
+    def github_enabled(self) -> bool:
+        return bool(self.github_token and self.github_repo)
+
+    def masked_github_token(self) -> str:
+        return f"…{self.github_token[-4:]}" if self.github_token else "(chưa đặt)"
 
     @property
     def key_var(self) -> str:
@@ -210,7 +223,7 @@ def _lookup(name: str, file_values: dict[str, str | None]) -> str | None:
     return _read_streamlit_secret(name)
 
 
-CONFIG_VARS = ("GEMINI_API_KEY", "ANTHROPIC_API_KEY", *DEFAULTS)
+CONFIG_VARS = ("GEMINI_API_KEY", "ANTHROPIC_API_KEY", "GITHUB_TOKEN", *DEFAULTS)
 RawValues = tuple[tuple[str, "str | None"], ...]
 
 
@@ -297,6 +310,11 @@ def _build(raw_values: RawValues, env_file_found: bool) -> Settings:
     options = options or DEFAULT_MODEL_OPTIONS[provider]
     model_options = tuple(dict.fromkeys([model, *options]))  # default first, no duplicates
 
+    github_repo = text("GITHUB_REPO").strip("/")
+    if github_repo and github_repo.count("/") != 1:
+        warnings.append(f"GITHUB_REPO={github_repo!r} phải có dạng owner/tên-repo. Bỏ qua lưu lên GitHub.")
+        github_repo = ""
+
     log_level = text("LOG_LEVEL").upper()
     if log_level not in LOG_LEVELS:
         warnings.append(f"LOG_LEVEL={log_level!r} không hợp lệ, dùng INFO.")
@@ -325,6 +343,9 @@ def _build(raw_values: RawValues, env_file_found: bool) -> Settings:
         log_level=log_level,
         port=ints["PORT"],
         mock_llm=text("MOCK_LLM").lower() in TRUE_VALUES,
+        github_token=(raw_map.get("GITHUB_TOKEN") or "").strip(),
+        github_repo=github_repo,
+        github_branch=text("GITHUB_BRANCH"),
         env_file_found=env_file_found,
         warnings=tuple(warnings),
     )

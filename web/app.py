@@ -62,11 +62,13 @@ from correction import (  # noqa: E402
     summarize_for_history,
 )
 from llm_client import LLMError, load_system_prompt, stream  # noqa: E402
+import prompt_admin  # noqa: E402
 
 logger = logging.getLogger("tutor.app")
 ss = st.session_state
 
 MODE_LABELS = {"chat": "💬 Hỏi đáp", "correct": "✍️ Sửa bài", "lesson": "🎯 Luyện tập"}
+NOT_FOR_MODEL = {"error", "command", "prompt_proposal"}  # assistant message kinds never sent to the tutor
 STREAMING_PROMPTS = {"chat": "chat_system", "lesson": "lesson_system"}  # modes answered as streamed text
 PLACEHOLDERS = {
     "chat": "Hỏi gia sư về ngữ pháp, từ vựng, bài tập...",
@@ -174,7 +176,9 @@ def esc(text: str) -> str:
 def render_user_message(msg: dict) -> None:
     with st.chat_message("user"):
         parts = []
-        if msg.get("mode") in ("correct", "lesson"):
+        if msg.get("command"):
+            parts.append('<div class="mode-badge">⚙️ Lệnh</div>')
+        elif msg.get("mode") in ("correct", "lesson"):
             parts.append(f'<div class="mode-badge">{MODE_LABELS[msg["mode"]]}</div>')
         items = []
         for att in msg.get("attachments") or []:
@@ -299,6 +303,31 @@ def render_correction_card(msg: dict, key: str) -> None:
         st.feedback("thumbs", key=f"fb_{key}", on_change=log_feedback, args=(key,))
 
 
+def resolve_proposal(msg: dict, apply: bool) -> None:
+    if apply:
+        prompt_admin.apply_proposal(msg)
+    elif msg.get("status") == "pending":
+        msg["status"] = "cancelled"
+
+
+def render_prompt_proposal(msg: dict, key: str) -> None:
+    label = prompt_admin.EDITABLE_PROMPTS.get(msg["target"], msg["target"])
+    st.markdown(f"**✏️ Đề xuất sửa prompt chế độ {label}**\n\n{msg.get('summary_vi') or ''}")
+    with st.expander("Xem thay đổi chi tiết"):
+        st.code(prompt_admin.proposal_diff(msg) or "(không có khác biệt)", language="diff", wrap_lines=True)
+    status = msg.get("status")
+    if status == "pending":
+        col_apply, col_cancel, _ = st.columns([2, 1, 3])
+        col_apply.button("✅ Áp dụng", key=f"apply_{key}", on_click=resolve_proposal, args=(msg, True), type="primary")
+        col_cancel.button("Hủy", key=f"cancel_{key}", on_click=resolve_proposal, args=(msg, False))
+    elif status == "applied":
+        (st.success if msg.get("note_level") == "success" else st.warning)(msg.get("note") or "Đã áp dụng.")
+    elif status == "stale":
+        st.warning(msg.get("note") or "")
+    else:
+        st.caption("Đã hủy đề xuất này.")
+
+
 def render_message(msg: dict, key: str, is_last: bool = False) -> None:
     if msg["role"] == "user":
         render_user_message(msg)
@@ -306,6 +335,11 @@ def render_message(msg: dict, key: str, is_last: bool = False) -> None:
     with st.chat_message("assistant"):
         if msg.get("kind") == "correction":
             render_correction_card(msg, key)
+        elif msg.get("kind") == "command":
+            show = {"success": st.success, "warning": st.warning, "error": st.error}.get(msg.get("level"), st.info)
+            show(msg.get("text") or "")
+        elif msg.get("kind") == "prompt_proposal":
+            render_prompt_proposal(msg, key)
         elif msg.get("kind") == "error":
             st.error(msg.get("text") or "")
             if is_last:
@@ -331,20 +365,23 @@ def render_welcome() -> None:
         cols[i % 2].button(item["label"], key=f"suggest_{i}", on_click=apply_suggestion, args=(i,), width="stretch")
     st.caption(
         "Chọn chế độ ngay trên ô nhập: **💬 Hỏi đáp**, **✍️ Sửa bài**, hoặc **🎯 Luyện tập** "
-        "(bài luyện có hướng dẫn: khởi động → luyện tập từng câu → tổng kết). Bấm 📎 để đính kèm ảnh hoặc file."
+        "(bài luyện có hướng dẫn: khởi động → luyện tập từng câu → tổng kết). Bấm 📎 để đính kèm ảnh hoặc file. "
+        "Gõ `/help` để xem lệnh chỉnh hành vi của gia sư."
     )
 
 
 def chat_to_markdown(chat: dict) -> str:
     lines = [f"# {chat['title']}", ""]
     for msg in chat["messages"]:
+        if msg.get("command"):
+            continue
         if msg["role"] == "user":
             mode = MODE_LABELS.get(msg.get("mode"), "")
             lines.append(f"**🧑 Bạn** ({mode}):")
             if msg.get("attachments"):
                 lines.append("_Đính kèm: " + ", ".join(a.name for a in msg["attachments"]) + "_")
             lines += ["", msg.get("text") or "", ""]
-        elif msg.get("kind") == "error":
+        elif msg.get("kind") in NOT_FOR_MODEL:
             continue
         elif msg.get("kind") == "correction":
             lines += ["**🤖 Gia sư:**", "", result_to_markdown(msg["result"], msg.get("original", ""), msg.get("hint_only", False)), ""]
@@ -370,8 +407,8 @@ def build_api_messages(messages: list[dict]) -> list[dict]:
 
     api_messages: list[dict] = []
     for i, msg in enumerate(recent):
-        if msg.get("kind") == "error":  # failed turns are shown to the user, never sent to the model
-            continue
+        if msg.get("kind") in NOT_FOR_MODEL or msg.get("command"):
+            continue  # errors and admin commands are shown to the user, never sent to the tutor model
         if msg["role"] == "user":
             is_latest = i == last_user
             content = to_content_blocks(msg.get("attachments") or [], include_binary=is_latest)
@@ -403,9 +440,38 @@ def finish(notices: list[tuple[str, str]]) -> None:
     st.rerun()
 
 
+def handle_command(command, text: str, mode: str, chat_area) -> None:
+    """Run /update-prompt, /rules or /help typed in the chat box."""
+    if prompt_admin.needs_llm(command) and calls_left() == 0:
+        finish([("error", "Đã hết lượt dùng thử trong phiên này.")])
+    if len(text) > settings.max_input_chars:
+        finish([("error", f"Lệnh dài {len(text)} ký tự, vượt giới hạn {settings.max_input_chars} ký tự.")])
+    chat = ss.chats[ss.active_chat_id]
+    user_msg = {"role": "user", "mode": mode, "text": text, "attachments": [], "command": True}
+    if not chat["messages"]:
+        chat["title"] = make_title(text, [])
+    chat["messages"].append(user_msg)
+    with chat_area:
+        render_user_message(user_msg)
+        with st.chat_message("assistant"), st.spinner("Đang xử lý lệnh..."):
+            try:
+                if prompt_admin.needs_llm(command):
+                    ss.api_calls += 1
+                reply = prompt_admin.run(command, mode, ss.model)
+            except LLMError as exc:
+                reply = prompt_admin.command_message(exc.message_vi, "error")
+    chat["messages"].append(reply)
+    finish([])
+
+
 def handle_submit(text: str, files: list, mode: str, chat_area) -> None:
     text = (text or "").strip()
     notices: list[tuple[str, str]] = []
+
+    command = prompt_admin.parse_command(text) if not files else None
+    if command:
+        handle_command(command, text, mode, chat_area)
+        return
 
     # 1. Limits: checked before any API call.
     if calls_left() == 0:

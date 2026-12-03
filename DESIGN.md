@@ -116,6 +116,9 @@ Một bộ biến, một file `.env` ở thư mục gốc. Local đọc từ `.e
 | `GEMINI_API_KEY` | Có khi `PROVIDER=gemini` | — | Web, Add-on | Key từ Google AI Studio (`AQ.`/`AIza`) |
 | `ANTHROPIC_API_KEY` | Có khi `PROVIDER=anthropic` | — | Web, Add-on | API key Anthropic (`sk-ant-api`) |
 | `MODEL` | Không | `gemini-3.5-flash-lite` / `claude-sonnet-5-5` | Web, Add-on | Model dùng cho mọi lời gọi, mặc định theo `PROVIDER`. Tên model của nhà cung cấp khác bị bỏ qua (cảnh báo) |
+| `GITHUB_TOKEN` | Không | trống | Web | Token fine-grained (*Contents: Read and write*, chỉ repo này) để commit thay đổi từ lệnh `/update-prompt`, `/rules` trong web. Không bao giờ log |
+| `GITHUB_REPO` | Không | trống | Web | `owner/tên-repo` nhận commit. Thiếu token hoặc repo thì thay đổi chỉ nằm trong bộ nhớ tới khi app khởi động lại |
+| `GITHUB_BRANCH` | Không | `main` | Web | Nhánh nhận commit |
 | `MODEL_OPTIONS` | Không | 3 model mỗi nhà cung cấp | Web | Danh sách model chọn được ở sidebar ("Model AI"), phân cách bằng dấu phẩy; `MODEL` đứng đầu, được chọn sẵn. Model của nhà cung cấp khác bị bỏ qua |
 | `EFFORT` | Không | `low` | Web, Add-on | Mức suy luận: Gemini gửi qua `thinking_config.thinking_level` (`max` → `XHIGH`), Anthropic qua `output_config.effort` (`low`/`medium`/`high`/`xhigh`/`max`). Để trống thì không gửi (model cũ không hỗ trợ). Mức thấp giữ token suy luận không ăn hết `max_tokens` |
 | `MAX_FILES_PER_MESSAGE` | Không | `3` | Web | Số file/ảnh tối đa mỗi tin nhắn |
@@ -580,7 +583,13 @@ Dữ liệu người dùng: app không lưu file hay lịch sử chat xuống đ
 
 **Luật của giáo viên** (`web/prompts/rules.md`): mỗi dòng `- ...` là một luật tiếng Anh ngắn. `load_system_prompt()` ghép chúng vào cuối mọi prompt (chat, sửa bài, luyện tập, add-on). Luật không được ghi đè SAFETY hay định dạng JSON đầu ra.
 
-**Lệnh Claude Code** (`.claude/skills/`), dùng trong VSCode, không có trong giao diện web:
+**Lệnh trong khung chat của web** (`web/prompt_admin.py`, prompt `web/prompts/prompt_editor_system.md`). Tạm thời ai có link cũng dùng được; phân quyền làm cùng tính năng đăng nhập:
+- `/update-prompt <mô tả>`: AI chọn prompt cần sửa (ưu tiên chế độ đang mở) và trả về bản sửa đầy đủ. Code kiểm tra bản sửa: không rỗng, khác bản cũ, ≤ 20.000 ký tự, giữ đủ khóa JSON của chế độ Sửa bài, giữ yêu cầu "appropriate for minors". Web hiện phần khác biệt; bấm **✅ Áp dụng** mới có hiệu lực. Nếu prompt đã bị người khác đổi trong lúc chờ thì đề xuất bị hủy.
+- `/rules <luật>`: AI chuẩn hóa thành luật tiếng Anh, mặc định áp dụng mọi chế độ; từ chối luật trùng, mâu thuẫn hoặc trái nguyên tắc sư phạm. `/rules list`, `/rules remove <số>`, `/help`.
+- Lưu trữ: ghi đè trong bộ nhớ, dùng chung mọi phiên của tiến trình. Có `GITHUB_TOKEN` + `GITHUB_REPO` thì commit file `web/prompts/*.md` qua GitHub Contents API; Streamlit Cloud tự deploy lại.
+- Lệnh và kết quả lệnh không gửi cho gia sư AI và không có trong file tải cuộc trò chuyện. `/update-prompt` và `/rules <luật>` tính 1 lượt gọi API.
+
+**Lệnh Claude Code cùng tên** (`.claude/skills/`), dùng trong VSCode, sửa trực tiếp file trong repo:
 - `/update-prompt <mô tả>`: sửa prompt theo hướng mô tả, chạy test, sinh lại `Prompt.js`, hỏi trước khi chạy eval tốn quota, hỏi trước khi commit.
 - `/rules <luật>` | `/rules list` | `/rules remove <số>`: quản lý `rules.md`, kiểm tra trùng hoặc mâu thuẫn với prompt và nguyên tắc sư phạm.
 
