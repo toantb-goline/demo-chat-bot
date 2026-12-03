@@ -254,3 +254,37 @@ def test_llm_error_is_shown_without_traceback(use_env, monkeypatch):
     at.chat_input[0].set_value("Xin chào").run()
     assert not at.exception
     assert any("API key không hợp lệ" in e.value for e in at.error)
+
+
+def test_quota_error_stays_under_message_and_retry_works(use_env, monkeypatch):
+    use_env(GEMINI_API_KEY="AQ.test-abcd")
+    calls = []
+
+    def flaky_stream(system, messages, max_tokens, model=None):
+        calls.append(model)
+        if model == "gemini-4-carbon":
+            raise llm_client.LLMError(llm_client.quota_message(model))
+        yield "Trả lời từ " + model
+
+    monkeypatch.setattr(llm_client, "stream", flaky_stream)
+    at = run_app()
+    at.sidebar.selectbox(key="model").set_value("gemini-4-carbon").run()
+    at.chat_input[0].set_value("Present perfect là gì?").run()
+
+    assert not at.exception
+    chat = at.session_state["chats"][at.session_state["active_chat_id"]]
+    assert [m["role"] for m in chat["messages"]] == ["user", "assistant"]
+    assert chat["messages"][0]["text"] == "Present perfect là gì?"  # the question is kept
+    assert chat["messages"][1]["kind"] == "error"
+    assert any("hết lưu lượng" in e.value for e in at.error)
+    assert at.session_state["api_calls"] == 0  # failed call is not counted
+
+    # Switch model, then retry: the same question is answered, the error bubble is gone.
+    at.sidebar.selectbox(key="model").set_value("gemini-3.5-flash-lite").run()
+    retry = [b for b in at.button if b.key and b.key.startswith("retry_")]
+    assert len(retry) == 1
+    retry[0].click().run()
+    assert [m.get("kind") for m in chat["messages"]] == [None, "text"]
+    assert chat["messages"][1]["text"] == "Trả lời từ gemini-3.5-flash-lite"
+    assert calls == ["gemini-4-carbon", "gemini-3.5-flash-lite"]
+    assert at.session_state["api_calls"] == 1

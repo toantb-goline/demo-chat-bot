@@ -293,13 +293,23 @@ def render_correction_card(msg: dict, key: str) -> None:
         st.feedback("thumbs", key=f"fb_{key}", on_change=log_feedback, args=(key,))
 
 
-def render_message(msg: dict, key: str) -> None:
+def render_message(msg: dict, key: str, is_last: bool = False) -> None:
     if msg["role"] == "user":
         render_user_message(msg)
         return
     with st.chat_message("assistant"):
         if msg.get("kind") == "correction":
             render_correction_card(msg, key)
+        elif msg.get("kind") == "error":
+            st.error(msg.get("text") or "")
+            if is_last:
+                st.button(
+                    "🔁 Gửi lại",
+                    key=f"retry_{key}",
+                    on_click=queue_retry,
+                    disabled=calls_left() == 0,
+                    help="Đổi model ở mục Cài đặt (sidebar) rồi bấm để gửi lại tin nhắn trên.",
+                )
         else:
             st.markdown(msg.get("text") or "")
 
@@ -325,6 +335,8 @@ def chat_to_markdown(chat: dict) -> str:
             if msg.get("attachments"):
                 lines.append("_Đính kèm: " + ", ".join(a.name for a in msg["attachments"]) + "_")
             lines += ["", msg.get("text") or "", ""]
+        elif msg.get("kind") == "error":
+            continue
         elif msg.get("kind") == "correction":
             lines += ["**🤖 Gia sư:**", "", result_to_markdown(msg["result"], msg.get("original", ""), msg.get("hint_only", False)), ""]
         else:
@@ -349,6 +361,8 @@ def build_api_messages(messages: list[dict]) -> list[dict]:
 
     api_messages: list[dict] = []
     for i, msg in enumerate(recent):
+        if msg.get("kind") == "error":  # failed turns are shown to the user, never sent to the model
+            continue
         if msg["role"] == "user":
             is_latest = i == last_user
             content = to_content_blocks(msg.get("attachments") or [], include_binary=is_latest)
@@ -433,43 +447,66 @@ def handle_submit(text: str, files: list, mode: str, chat_area) -> None:
     chat = ss.chats[ss.active_chat_id]
     is_first = not chat["messages"]
     user_msg = {"role": "user", "mode": mode, "text": text, "attachments": attachments}
+    if mode == "correct":
+        user_msg["correction_input"] = {"essay": essay, "task": task, "used": used}
     chat["messages"].append(user_msg)
     if is_first:
         chat["title"] = make_title(text, attachments)
 
     with chat_area:
         render_user_message(user_msg)
-        with st.chat_message("assistant"):
-            try:
-                ss.api_calls += 1
-                if mode == "chat":
-                    reply = st.write_stream(
-                        stream(
-                            load_prompt("chat_system"),
-                            build_api_messages(chat["messages"]),
-                            settings.max_tokens_chat,
-                            model=ss.model,
-                        )
-                    )
-                    reply = reply if isinstance(reply, str) else "".join(str(r) for r in reply)
-                    chat["messages"].append({"role": "assistant", "kind": "text", "text": reply})
-                else:
-                    hint_only = hint_only_active()
-                    with st.spinner("Đang chấm bài..."):
-                        result = request_correction(essay, used, task, ss.role, ss.level, hint_only, model=ss.model)
-                    chat["messages"].append(
-                        {
-                            "role": "assistant",
-                            "kind": "correction",
-                            "result": result,
-                            "original": essay,
-                            "hint_only": hint_only,
-                            "user_role": ss.role,
-                        }
-                    )
-            except LLMError as exc:
-                notices.append(("error", exc.message_vi))
+        respond(chat, user_msg)
     finish(notices)
+
+
+def respond(chat: dict, user_msg: dict) -> None:
+    """Call the AI for the latest user message and append the answer to the chat.
+
+    An API failure (quota, overload, network...) is kept in the chat as an error bubble
+    under that message, with a retry button; it does not use up a trial turn.
+    """
+    with st.chat_message("assistant"):
+        ss.api_calls += 1
+        try:
+            if user_msg.get("mode") == "chat":
+                reply = st.write_stream(
+                    stream(
+                        load_prompt("chat_system"),
+                        build_api_messages(chat["messages"]),
+                        settings.max_tokens_chat,
+                        model=ss.model,
+                    )
+                )
+                reply = reply if isinstance(reply, str) else "".join(str(r) for r in reply)
+                chat["messages"].append({"role": "assistant", "kind": "text", "text": reply})
+            else:
+                data = user_msg.get("correction_input") or {"essay": user_msg.get("text") or "", "task": "", "used": []}
+                hint_only = hint_only_active()
+                with st.spinner("Đang chấm bài..."):
+                    result = request_correction(
+                        data["essay"], data["used"], data["task"], ss.role, ss.level, hint_only, model=ss.model
+                    )
+                chat["messages"].append(
+                    {
+                        "role": "assistant",
+                        "kind": "correction",
+                        "result": result,
+                        "original": data["essay"],
+                        "hint_only": hint_only,
+                        "user_role": ss.role,
+                    }
+                )
+        except LLMError as exc:
+            ss.api_calls -= 1  # a failed call does not count against the trial limit
+            chat["messages"].append({"role": "assistant", "kind": "error", "text": exc.message_vi, "model": ss.model})
+
+
+def queue_retry() -> None:
+    """Drop the trailing error bubble and answer the last user message again (with the current model)."""
+    messages = ss.chats[ss.active_chat_id]["messages"]
+    if messages and messages[-1].get("kind") == "error":
+        messages.pop()
+        ss.pending_retry = True
 
 
 # --- Page --------------------------------------------------------------------------------
@@ -534,8 +571,9 @@ with chat_area:
         welcome = st.empty()
         with welcome.container():
             render_welcome()
+    last_index = len(active_chat["messages"]) - 1
     for index, message in enumerate(active_chat["messages"]):
-        render_message(message, f"{ss.active_chat_id}_{index}")
+        render_message(message, f"{ss.active_chat_id}_{index}", is_last=index == last_index)
     for level_name, text in ss.flash:
         getattr(st, level_name)(text)
     ss.flash = []
@@ -572,3 +610,9 @@ elif pending := ss.pop("pending_send", None):
     if not active_chat["messages"]:
         welcome.empty()
     handle_submit(pending["text"], [], pending["mode"], chat_area)
+elif ss.pop("pending_retry", False):
+    messages = active_chat["messages"]
+    if messages and messages[-1]["role"] == "user" and calls_left() > 0:
+        with chat_area:
+            respond(active_chat, messages[-1])
+        st.rerun()

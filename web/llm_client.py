@@ -33,8 +33,15 @@ class LLMError(Exception):
         self.message_vi = message_vi
 
 
+SWITCH_HINT_VI = "Vui lòng chuyển sang model khác ở mục **Cài đặt → Model AI** (sidebar) rồi bấm **🔁 Gửi lại**, hoặc thử lại sau ít phút."
+
+
 def overloaded_message(model: str) -> str:
-    return f"Model `{model}` đang quá tải. Thử lại sau ít phút hoặc chọn model khác ở mục Cài đặt."
+    return f"Model `{model}` đang quá tải. {SWITCH_HINT_VI}"
+
+
+def quota_message(model: str) -> str:
+    return f"Model `{model}` đã hết lưu lượng (quota). {SWITCH_HINT_VI}"
 
 
 @functools.lru_cache(maxsize=None)
@@ -231,10 +238,7 @@ def map_gemini_error(exc: Exception, model: str) -> LLMError:
         if code == 404:
             return LLMError(f"Không tìm thấy model `{model}`. Kiểm tra biến `MODEL`.")
         if code == 429:
-            return LLMError(
-                f"Model `{model}` đã hết hạn mức (quota) hoặc bị gọi quá nhanh. "
-                "Thử lại sau ít phút hoặc chọn model khác ở mục Cài đặt."
-            )
+            return LLMError(quota_message(model))
         if code == 503:
             return LLMError(overloaded_message(model))
         if code == 400:
@@ -272,7 +276,7 @@ def map_error(exc: Exception, model: str) -> LLMError:
     elif isinstance(exc, anthropic.NotFoundError):
         msg = f"Không tìm thấy model `{model}`. Kiểm tra biến `MODEL`."
     elif isinstance(exc, anthropic.RateLimitError):
-        msg = "Hệ thống đang quá tải hoặc đã hết hạn mức. Thử lại sau ít phút."
+        msg = quota_message(model)
     elif isinstance(exc, anthropic.APIConnectionError):  # includes APITimeoutError
         msg = "Không kết nối được tới Anthropic API. Kiểm tra mạng."
     elif isinstance(exc, anthropic.BadRequestError) and "credit balance" in str(exc).lower():
